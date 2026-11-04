@@ -192,6 +192,11 @@ extension MainWindowController {
 
     func demoSaveSettings() { settingsController?.triggerSave() }
 
+    func demoRecordKey() {
+        showPreferences(nil)
+        settingsController?.demoStartRecording()
+    }
+
     func demoShowSidebar() { setSidebarVisible(true) }
 
     func demoRate(_ stars: Int) {

@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoToggleZoom() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { controller.nextImage(nil) }
         }
+        if arguments.contains("--demo-record-key") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoRecordKey() }
+        }
         if arguments.contains("--demo-shortcuts") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowShortcutTab() }
         }

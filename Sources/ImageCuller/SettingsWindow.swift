@@ -36,6 +36,11 @@ final class KeyRecorderView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: 96, height: 22) }
 
+    func beginRecording() {
+        recording = true
+        needsDisplay = true
+    }
+
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         recording = true
@@ -81,9 +86,14 @@ final class KeyRecorderView: NSView {
             NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5).stroke()
         }
         let text = recording ? "press a key…" : (binding.isEmpty ? (placeholderWhenEmpty ?? "") : binding)
+        // A fixed grey, not a dynamic label colour: resolving a catalog colour
+        // inside this layer-backed draw made CoreText build an attribute
+        // dictionary with a nil value and abort the process.
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
-            .foregroundColor: recording ? NSColor.tertiaryLabelColor : NSColor.labelColor,
+            .foregroundColor: recording
+                ? NSColor(calibratedWhite: 0.55, alpha: 1)
+                : NSColor.labelColor,
         ]
         let size = (text as NSString).size(withAttributes: attributes)
         (text as NSString).draw(
@@ -300,6 +310,7 @@ final class SettingsWindowController: NSWindowController {
             row.addArrangedSubview(label)
             row.addArrangedSubview(recorder)
             row.addArrangedSubview(alternate)
+            shortcutRows.append(recorder)
             stack.addArrangedSubview(row)
         }
 
@@ -372,6 +383,7 @@ final class SettingsWindowController: NSWindowController {
     }
 
     private var tabsView: NSTabView?
+    private var shortcutRows: [KeyRecorderView] = []
 
     func selectTab(_ index: Int) {
         tabsView?.selectTabViewItem(at: index)
@@ -379,6 +391,13 @@ final class SettingsWindowController: NSWindowController {
 
     func triggerSave() {
         apply(nil)
+    }
+
+    func demoStartRecording() {
+        selectTab(1)
+        for row in shortcutRows.prefix(1) {
+            row.beginRecording()
+        }
     }
 
     private func refreshCacheLabel() {

@@ -8,6 +8,20 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0j. v1.3.5 — crash when rebinding a shortcut
+
+`KeyRecorderView.draw` crashed the app the moment a shortcut cell entered record mode:
+`NSString.size(withAttributes:)` → CoreText `TAttributes::ApplyFont` →
+`NSDictionary initWithDictionary:copyItems:]` — "attempt to insert nil object".
+
+The recording state was the only path that used a **dynamic catalog colour**
+(`NSColor.tertiaryLabelColor`) in that layer-backed draw. Resolving a catalog colour
+inside the backing-layer draw produced a nil attribute value inside CoreText. The cell now
+uses a fixed grey; the normal state keeps `labelColor`, which never crashed.
+
+Reproduced on demand (`--demo-record-key`), fixed, re-verified: the cell shows
+"press a key…" and the app stays up.
+
 ## 0i. v1.3.3 — becomes the default handler for JPG/WebP
 
 Root cause of "Always open with does not stick": three LaunchServices registrations of
