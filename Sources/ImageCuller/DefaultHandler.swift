@@ -15,15 +15,12 @@ enum DefaultHandler {
     static func setAsDefault() -> Bool {
         let appURL = Bundle.main.bundleURL
         guard appURL.pathExtension == "app" else { return false }
-        var succeeded = true
         for type in types {
-            do {
-                try NSWorkspace.shared.setDefaultApplication(at: appURL, toOpen: type)
-            } catch {
-                succeeded = false
-            }
+            NSWorkspace.shared.setDefaultApplication(at: appURL, toOpen: type)
         }
-        return succeeded
+        // Trust the system's answer over the call's, which silently no-ops when
+        // LaunchServices is holding a stale bundle record.
+        return types.allSatisfy { isDefault(for: $0) }
     }
 
     static func isDefault(for type: UTType) -> Bool {
