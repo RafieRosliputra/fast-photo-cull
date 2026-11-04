@@ -8,6 +8,15 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0g. v1.3.1 — folder-edge feedback, loop, chrome-free fullscreen
+
+- Scroll/wheel past the last frame toasts **End of folder** on the right; before the first
+  toasts **First image** on the left. The image also rebounds 16 px so the wall is felt.
+- **Loop** checkbox bottom-right in the status bar: navigation wraps instead of stopping.
+- **Fullscreen** drops the toolbar and the status bar entirely; a floating pill top-left
+  carries the file name and its stars, sized to its content.
+- Esc in the grid quits (the chain is zoom → fullscreen→grid → quit).
+
 ## 0f. v1.3.0 — open-from-Finder, fullscreen, folder-only scanning, sidebar rework
 
 - **Finder / Dock**: `application(_:open:)` plus `CFBundleDocumentTypes` (JPEG, WebP,

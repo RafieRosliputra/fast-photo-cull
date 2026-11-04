@@ -73,8 +73,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     let overlay = OverlayView()
     let filmstrip = FilmstripView()
     let sidebar = SidebarView()
+    let fullscreenHUD = FullscreenHUD()
+    private var hudWidthConstraint: NSLayoutConstraint?
     let statusLabel = NSTextField(labelWithString: "")
     let hintLabel = NSTextField(labelWithString: "X reject   P pending   S pick   ⌘Z undo")
+    let loopCheckbox = NSButton(checkboxWithTitle: "Loop", target: nil, action: nil)
     private let statusBar = NSView()
     private let container = DropContainerView()
     private let emptyStack = NSStackView()
@@ -166,16 +169,34 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         container.addSubview(viewer)
         container.addSubview(grid)
         container.addSubview(overlay)
+        fullscreenHUD.translatesAutoresizingMaskIntoConstraints = false
+        fullscreenHUD.isHidden = true
+        container.addSubview(fullscreenHUD)
+
         container.addSubview(sidebar)
         container.addSubview(filmstrip)
         container.addSubview(statusBar)
         statusBar.addSubview(separator)
         statusBar.addSubview(statusLabel)
+        statusBar.addSubview(loopCheckbox)
         statusBar.addSubview(hintLabel)
+
+        loopCheckbox.translatesAutoresizingMaskIntoConstraints = false
+        loopCheckbox.font = NSFont.systemFont(ofSize: 11)
+        loopCheckbox.state = engine.loopEnabled ? .on : .off
+        loopCheckbox.target = self
+        loopCheckbox.action = #selector(toggleLoop(_:))
 
         grid.isHidden = true
 
+        let hudWidth = fullscreenHUD.widthAnchor.constraint(equalToConstant: 220)
+        hudWidthConstraint = hudWidth
         NSLayoutConstraint.activate([
+            fullscreenHUD.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            fullscreenHUD.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+            fullscreenHUD.heightAnchor.constraint(equalToConstant: 30),
+            hudWidth,
+
             viewer.topAnchor.constraint(equalTo: container.topAnchor),
             viewer.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             viewer.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -212,7 +233,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
             statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 12),
             statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
-            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: hintLabel.leadingAnchor, constant: -12),
+            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: loopCheckbox.leadingAnchor, constant: -12),
+
+            loopCheckbox.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            loopCheckbox.trailingAnchor.constraint(equalTo: hintLabel.leadingAnchor, constant: -16),
 
             hintLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -12),
             hintLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
@@ -345,6 +369,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             guard let self else { return }
             self.updateStatus()
             self.window?.title = self.engine.folder?.lastPathComponent ?? "ImageCuller"
+            self.fullscreenHUD.fileName = self.engine.currentImage?.name ?? ""
+            self.hudWidthConstraint?.constant = FullscreenHUD.preferredWidth(
+                fileName: self.engine.currentImage?.name ?? ""
+            )
+            if let image = self.engine.currentImage {
+                self.fullscreenHUD.rating = self.engine.rating(for: image)
+            }
             if self.mode == .grid {
                 self.grid.select(index: self.engine.currentIndex)
             } else {
@@ -365,6 +396,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         engine.onStatus = { [weak self] message in
             self?.flashStatus(message)
+        }
+        engine.onEdge = { [weak self] edge in
+            guard let self else { return }
+            switch edge {
+            case .end:
+                Toast.show("End of folder", near: self.window, position: .right)
+                self.viewer.bumpNudge(.end)
+            case .start:
+                Toast.show("First image", near: self.window, position: .left)
+                self.viewer.bumpNudge(.start)
+            }
         }
         engine.onDecodedCurrent = { [weak self] _, decoded in
             guard let self else { return }
@@ -538,6 +580,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     // MARK: - Modes and overlays
 
     var isFullscreen: Bool { window?.styleMask.contains(.fullScreen) ?? false }
+
+    @objc func toggleLoop(_ sender: NSButton) {
+        engine.loopEnabled = sender.state == .on
+        flashStatus(engine.loopEnabled ? "Loop on" : "Loop off")
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        statusBar.isHidden = true
+        window?.toolbar?.isVisible = false
+        filmstrip.isHidden = true
+        fullscreenHUD.isHidden = false
+        if let image = engine.currentImage {
+            fullscreenHUD.fileName = image.name
+            fullscreenHUD.rating = engine.rating(for: image)
+            hudWidthConstraint?.constant = FullscreenHUD.preferredWidth(fileName: image.name)
+        }
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        statusBar.isHidden = false
+        window?.toolbar?.isVisible = true
+        fullscreenHUD.isHidden = true
+    }
 
     @objc func toggleFullscreen(_ sender: Any?) {
         window?.toggleFullScreen(nil)

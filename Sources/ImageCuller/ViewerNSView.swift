@@ -485,6 +485,21 @@ final class ViewerNSView: NSView {
         }
     }
 
+    /// Small rebound when navigation hits a folder edge, so the wall is felt as
+    /// well as read in the toast.
+    func bumpNudge(_ edge: CullingEngine.Edge) {
+        guard mode == .fitted, displayedImage != nil else { return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let delta: CGFloat = edge == .end ? -16 : 16
+        let animation = CABasicAnimation(keyPath: "position.x")
+        animation.fromValue = imageLayer.position.x
+        animation.toValue = imageLayer.position.x + delta
+        animation.duration = 0.09
+        animation.autoreverses = true
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        imageLayer.add(animation, forKey: "nudge")
+    }
+
     func demoStickyZoom(normalizedX: CGFloat, normalizedY: CGFloat) {
         enter(
             .sticky,

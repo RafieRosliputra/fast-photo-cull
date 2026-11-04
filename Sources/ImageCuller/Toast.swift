@@ -5,7 +5,11 @@ enum Toast {
     private static var current: NSPanel?
     private static var dismissWork: DispatchWorkItem?
 
-    static func show(_ text: String, near parent: NSWindow?) {
+    enum Position {
+        case center, left, right
+    }
+
+    static func show(_ text: String, near parent: NSWindow?, position: Position = .center) {
         dismissWork?.cancel()
         current?.close()
 
@@ -40,10 +44,14 @@ enum Toast {
         panel.contentView = background
 
         let parentFrame = parent.frame
-        panel.setFrameOrigin(NSPoint(
-            x: parentFrame.midX - size.width / 2,
-            y: parentFrame.minY + 24
-        ))
+        let originX: CGFloat
+        switch position {
+        case .center: originX = parentFrame.midX - size.width / 2
+        case .left: originX = parentFrame.minX + 28
+        case .right: originX = parentFrame.maxX - size.width - 28
+        }
+        let originY = position == .center ? parentFrame.minY + 24 : parentFrame.midY - size.height / 2
+        panel.setFrameOrigin(NSPoint(x: originX, y: originY))
         panel.alphaValue = 0
         panel.orderFront(nil)
         NSAnimationContext.runAnimationGroup { context in

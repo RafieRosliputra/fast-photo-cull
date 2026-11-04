@@ -33,7 +33,7 @@ ImageIO and Core Animation only.
 | Space | toggle sticky zoom (level comes from the toolbar slider) |
 | ⌘= / ⌘− | zoom in / out, stays while you navigate |
 | Esc | zoom → fullscreen (to grid) → quit, one step at a time |
-| F | fullscreen toggle |
+| F | fullscreen toggle — bars hidden, floating file name + rating top-left |
 | ← / → | previous / next |
 | S / P / X | pick / pending / reject (`pending_`, `xx_`) |
 | ⌘Z | undo the last cull |
@@ -42,6 +42,8 @@ ImageIO and Core Animation only.
 | F2 | rename |
 | G / H / C / Tab | grid, histogram, clipping, compare |
 | Right click | open with, reveal, copy path, rename, rating, cull, trash, empty cache |
+| Edge of folder | toast on the left (first) or right (last) + a small rebound |
+| Loop (status bar) | wrap navigation around the folder |
 | Hover left edge | folder sidebar: pinned + last 30 folders, scrollable |
 | ⌘D | pin / unpin the current folder |
 | View ▸ Include Subfolders | scan deeper than the folder you opened |

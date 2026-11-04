@@ -218,6 +218,15 @@ extension MainWindowController {
 
     func demoFullscreen() { toggleFullscreen(nil) }
 
+    func demoEdge(_ end: Bool) {
+        FileHandle.standardError.write(Data("demoEdge end=\(end) count=\(engine.count)\n".utf8))
+        guard engine.count > 0 else { return }
+        engine.show(index: end ? engine.count - 1 : 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            end ? self.engine.next() : self.engine.previous()
+        }
+    }
+
     func demoSeedRatings() {
         let values = [5, 3, 0, 4, 1, 2]
         for (offset, stars) in values.enumerated() where offset < engine.count {

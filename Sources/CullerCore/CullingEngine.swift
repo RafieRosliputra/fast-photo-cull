@@ -73,6 +73,19 @@ public final class CullingEngine {
 
     public var ratingFilter: Int { ratingFilterValue }
 
+    /// Wraps navigation around the folder instead of stopping at the ends.
+    public var loopEnabled: Bool = UserDefaults.standard.bool(forKey: "loopFolder") {
+        didSet { UserDefaults.standard.set(loopEnabled, forKey: "loopFolder") }
+    }
+
+    /// Fired when navigation hits an edge and looping is off.
+    public var onEdge: ((Edge) -> Void)?
+
+    public enum Edge {
+        case start
+        case end
+    }
+
     public var onCatalogChanged: (() -> Void)?
     public var onRatingChanged: (() -> Void)?
     public var onCurrentChanged: (() -> Void)?
@@ -228,16 +241,27 @@ public final class CullingEngine {
     }
 
     public func next() {
-        guard currentIndex + 1 < images.count else {
-            onStatus?("End of folder")
-            return
+        guard !images.isEmpty else { return }
+        if currentIndex + 1 < images.count {
+            show(index: currentIndex + 1)
+        } else if loopEnabled {
+            show(index: 0)
+            onStatus?("↻ Looped to the first image")
+        } else {
+            onEdge?(.end)
         }
-        show(index: currentIndex + 1)
     }
 
     public func previous() {
-        guard currentIndex > 0 else { return }
-        show(index: currentIndex - 1)
+        guard !images.isEmpty else { return }
+        if currentIndex > 0 {
+            show(index: currentIndex - 1)
+        } else if loopEnabled {
+            show(index: images.count - 1)
+            onStatus?("↻ Looped to the last image")
+        } else {
+            onEdge?(.start)
+        }
     }
 
     private func requestInteractiveDecode(index: Int) {

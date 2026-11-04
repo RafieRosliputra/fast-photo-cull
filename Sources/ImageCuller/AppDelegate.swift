@@ -76,6 +76,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if arguments.contains("--demo-shortcuts") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowShortcutTab() }
         }
+        if arguments.contains("--demo-edge-end") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoEdge(true) }
+        }
+        if arguments.contains("--demo-edge-start") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoEdge(false) }
+        }
         if arguments.contains("--demo-save-toast") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowSettings() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { controller.demoSaveSettings() }
