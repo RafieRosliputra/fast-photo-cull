@@ -18,6 +18,7 @@ final class KeyRecorderView: NSView {
         didSet { needsDisplay = true }
     }
     var onChange: ((String) -> Void)?
+    var placeholderWhenEmpty: String?
     private var recording = false
 
     init(binding: String) {
@@ -79,7 +80,7 @@ final class KeyRecorderView: NSView {
             NSColor.controlAccentColor.setStroke()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5).stroke()
         }
-        let text = recording ? "press a key…" : binding
+        let text = recording ? "press a key…" : (binding.isEmpty ? (placeholderWhenEmpty ?? "") : binding)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
             .foregroundColor: recording ? NSColor.tertiaryLabelColor : NSColor.labelColor,
@@ -129,17 +130,24 @@ final class SettingsWindowController: NSWindowController {
         guard let content = window?.contentView else { return }
         let tabs = NSTabView()
         tabs.translatesAutoresizingMaskIntoConstraints = false
+        tabsView = tabs
         tabs.addTabViewItem(tab(title: "General", view: buildGeneral()))
         tabs.addTabViewItem(tab(title: "Shortcuts", view: buildShortcuts()))
         tabs.addTabViewItem(tab(title: "Cache", view: buildCache()))
 
-        let apply = NSButton(title: "Apply", target: self, action: #selector(apply(_:)))
+        let apply = NSButton(title: "Save", target: self, action: #selector(apply(_:)))
         apply.bezelStyle = .rounded
         apply.keyEquivalent = "\r"
         apply.translatesAutoresizingMaskIntoConstraints = false
 
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel(_:)))
+        cancel.bezelStyle = .rounded
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.translatesAutoresizingMaskIntoConstraints = false
+
         content.addSubview(tabs)
         content.addSubview(apply)
+        content.addSubview(cancel)
         NSLayoutConstraint.activate([
             tabs.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
             tabs.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
@@ -147,6 +155,8 @@ final class SettingsWindowController: NSWindowController {
             tabs.bottomAnchor.constraint(equalTo: apply.topAnchor, constant: -12),
             apply.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
             apply.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
+            cancel.trailingAnchor.constraint(equalTo: apply.leadingAnchor, constant: -10),
+            cancel.centerYAnchor.constraint(equalTo: apply.centerYAnchor),
         ])
         refreshCacheLabel()
     }
@@ -247,6 +257,24 @@ final class SettingsWindowController: NSWindowController {
             ("export", "Export decisions", "cmd+e"),
         ]
 
+        let heading = NSStackView()
+        heading.orientation = .horizontal
+        heading.spacing = 12
+        let spacer = NSTextField(labelWithString: "")
+        spacer.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        let primaryTitle = NSTextField(labelWithString: "Primary")
+        primaryTitle.widthAnchor.constraint(equalToConstant: 104).isActive = true
+        primaryTitle.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+        primaryTitle.textColor = .secondaryLabelColor
+        let alternateTitle = NSTextField(labelWithString: "Second (optional)")
+        alternateTitle.widthAnchor.constraint(equalToConstant: 104).isActive = true
+        alternateTitle.font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+        alternateTitle.textColor = .secondaryLabelColor
+        heading.addArrangedSubview(spacer)
+        heading.addArrangedSubview(primaryTitle)
+        heading.addArrangedSubview(alternateTitle)
+        stack.addArrangedSubview(heading)
+
         for (name, title, fallback) in rows {
             let row = NSStackView()
             row.orientation = .horizontal
@@ -255,14 +283,23 @@ final class SettingsWindowController: NSWindowController {
             label.widthAnchor.constraint(equalToConstant: 130).isActive = true
             label.alignment = .right
             let recorder = KeyRecorderView(binding: shortcutStore.keys[name] ?? fallback)
-            recorder.widthAnchor.constraint(equalToConstant: 110).isActive = true
+            recorder.widthAnchor.constraint(equalToConstant: 104).isActive = true
             recorder.heightAnchor.constraint(equalToConstant: 22).isActive = true
             recorder.onChange = { [weak self] binding in
                 self?.shortcutStore.update(name, to: binding)
                 self?.onChange()
             }
+            let alternate = KeyRecorderView(binding: shortcutStore.secondaryBinding(name))
+            alternate.widthAnchor.constraint(equalToConstant: 104).isActive = true
+            alternate.heightAnchor.constraint(equalToConstant: 22).isActive = true
+            alternate.placeholderWhenEmpty = "—"
+            alternate.onChange = { [weak self] binding in
+                self?.shortcutStore.updateSecondary(name, to: binding)
+                self?.onChange()
+            }
             row.addArrangedSubview(label)
             row.addArrangedSubview(recorder)
+            row.addArrangedSubview(alternate)
             stack.addArrangedSubview(row)
         }
 
@@ -334,6 +371,16 @@ final class SettingsWindowController: NSWindowController {
         return view
     }
 
+    private var tabsView: NSTabView?
+
+    func selectTab(_ index: Int) {
+        tabsView?.selectTabViewItem(at: index)
+    }
+
+    func triggerSave() {
+        apply(nil)
+    }
+
     private func refreshCacheLabel() {
         let memoryMB = Double(engine.cache.currentBytes) / 1_048_576
         let diskBytes = ImageStore.diskCache?.totalBytes ?? 0
@@ -359,6 +406,16 @@ final class SettingsWindowController: NSWindowController {
         defaults.set(panPopup.indexOfSelectedItem == 1 ? "grab" : "directed", forKey: "panMode")
         onChange()
         refreshCacheLabel()
+        Toast.show("Settings saved", near: window)
+    }
+
+    /// Esc or Cancel: throw away edits, keep what was last saved.
+    @objc func cancel(_ sender: Any?) {
+        window?.close()
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        cancel(sender)
     }
 
     @objc private func emptyCache(_ sender: Any?) {

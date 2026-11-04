@@ -106,7 +106,7 @@ public final class CullingEngine {
     // MARK: - Catalog
 
     @discardableResult
-    public func open(folder: URL, recursive: Bool = true) throws -> Int {
+    public func open(folder: URL, recursive: Bool = false) throws -> Int {
         let scanned = try FileScanner.scan(root: folder, recursive: recursive)
         self.folder = folder
         self.allImages = scanned

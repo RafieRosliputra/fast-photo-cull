@@ -79,8 +79,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private let container = DropContainerView()
     private let emptyStack = NSStackView()
 
-    private var mode: ViewMode = .loupe
-    private var settingsController: SettingsWindowController?
+    var mode: ViewMode = .loupe
+    var settingsController: SettingsWindowController?
     private(set) var centerFilmstripOnNextChange = false
     var zoomSlider: NSSlider?
     var filterPopup: NSPopUpButton?
@@ -260,6 +260,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             self?.setSidebarVisible(false)
             self?.openFolder(nil)
         }
+        sidebar.onTogglePin = { [weak self] url in
+            FolderStore.shared.togglePin(url)
+            self?.refreshSidebar()
+        }
 
         filmstrip.onSelect = { [weak self] index in
             guard let self else { return }
@@ -385,16 +389,43 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         openFolder(url: url)
     }
 
+    /// Single entry point for anything that hands us a URL: the Open panel, a
+    /// drop on the window, a drop on the Dock icon, or a Finder double-click.
+    func openExternal(_ url: URL, fullscreen: Bool = false) {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return }
+        if isDirectory.boolValue {
+            openFolder(url: url)
+        } else {
+            let folder = url.deletingLastPathComponent()
+            openFolder(url: folder)
+            if let index = engine.images.firstIndex(
+                where: { $0.url.standardizedFileURL == url.standardizedFileURL }
+            ) {
+                engine.show(index: index)
+            }
+        }
+        if fullscreen, !isFullscreen {
+            window?.toggleFullScreen(nil)
+        }
+    }
+
     func openFolder(url: URL, showErrors: Bool = true) {
+        // Clear the old frame first: a failed decode used to leave the previous
+        // photo on screen while the status bar showed the new file.
+        viewer.display(nil)
+        overlay.display(nil)
         do {
-            let count = try engine.open(folder: url)
+            let recursive = UserDefaults.standard.bool(forKey: "scanSubfolders")
+            let count = try engine.open(folder: url, recursive: recursive)
             UserDefaults.standard.set(url.path, forKey: "lastFolder")
             recordHistory(url)
             if count == 0 {
                 flashStatus("No JPG/WebP images in \(url.lastPathComponent)")
                 presentAlert(
                     title: "No images found",
-                    message: "\(url.lastPathComponent) does not contain any .jpg, .jpeg or .webp files."
+                    message: "\(url.lastPathComponent) has no .jpg, .jpeg or .webp at its top level.\n\n"
+                        + "This folder is scanned without subfolders. Turn on View ▸ Include Subfolders to go deeper."
                 )
             }
             updateEmptyState()
@@ -506,6 +537,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: - Modes and overlays
 
+    var isFullscreen: Bool { window?.styleMask.contains(.fullScreen) ?? false }
+
+    @objc func toggleFullscreen(_ sender: Any?) {
+        window?.toggleFullScreen(nil)
+    }
+
+    @objc func toggleSubfolders(_ sender: Any?) {
+        let defaults = UserDefaults.standard
+        let next = !defaults.bool(forKey: "scanSubfolders")
+        defaults.set(next, forKey: "scanSubfolders")
+        guard let folder = engine.folder else { return }
+        let keep = engine.currentImage?.url
+        do {
+            let count = try engine.open(folder: folder, recursive: next)
+            if let keep, let index = engine.images.firstIndex(where: { $0.url == keep }) {
+                engine.show(index: index)
+            }
+            flashStatus(next ? "Including subfolders (\(count) files)" : "Root folder only")
+        } catch {
+            flashStatus(error.localizedDescription)
+        }
+    }
+
+    @objc func pinCurrentFolder(_ sender: Any?) {
+        guard let folder = engine.folder else { return }
+        FolderStore.shared.togglePin(folder)
+        refreshSidebar()
+        flashStatus(FolderStore.shared.isPinned(folder) ? "Pinned \(folder.lastPathComponent)" : "Unpinned")
+    }
+
     @objc func toggleGrid(_ sender: Any?) {
         setMode(mode == .loupe ? .grid : .loupe)
     }
@@ -579,18 +640,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     private func recordHistory(_ url: URL) {
-        var history = UserDefaults.standard.stringArray(forKey: "folderHistory") ?? []
-        history.removeAll { $0 == url.path }
-        history.insert(url.path, at: 0)
-        if history.count > 10 { history.removeLast(history.count - 10) }
-        UserDefaults.standard.set(history, forKey: "folderHistory")
+        FolderStore.shared.record(url)
         refreshSidebar()
     }
 
-    private func refreshSidebar() {
-        let urls = (UserDefaults.standard.stringArray(forKey: "folderHistory") ?? [])
-            .map { URL(fileURLWithPath: $0) }
-        sidebar.reload(recent: urls)
+    func refreshSidebar() {
+        FolderStore.shared.prune()
+        sidebar.reload(pinned: FolderStore.shared.pinned, history: FolderStore.shared.history)
     }
 
     func setFilmstripVisible(_ visible: Bool) {
@@ -866,6 +922,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return hasImages
         case #selector(toggleGrid(_:)):
             menuItem.state = mode == .grid ? .on : .off
+            return hasImages
+        case #selector(toggleSubfolders(_:)):
+            menuItem.state = UserDefaults.standard.bool(forKey: "scanSubfolders") ? .on : .off
+            return true
+        case #selector(toggleFullscreen(_:)):
+            return true
+        case #selector(pinCurrentFolder(_:)):
             return hasImages
         case #selector(setFilterFromMenu(_:)):
             menuItem.state = menuItem.tag == filterTag ? .on : .off

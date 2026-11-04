@@ -29,9 +29,16 @@ extension MainWindowController {
         updateStatus()
     }
 
+    /// Esc unwinds one layer at a time: zoom, then fullscreen (back to the grid),
+    /// then compare, and only then quits.
     func handleEscape() {
         if viewer.zoomActive {
             viewer.resetZoom()
+        } else if isFullscreen {
+            window?.toggleFullScreen(nil)
+            setMode(.grid)
+        } else if mode == .loupe && engine.count > 0 {
+            setMode(.grid)
         } else if overlay.showCompare {
             overlay.showCompare = false
         } else {
@@ -181,6 +188,10 @@ extension MainWindowController {
 
     func demoShowSettings() { showPreferences(nil) }
 
+    func demoShowShortcutTab() { showPreferences(nil); settingsController?.selectTab(1) }
+
+    func demoSaveSettings() { settingsController?.triggerSave() }
+
     func demoShowSidebar() { setSidebarVisible(true) }
 
     func demoRate(_ stars: Int) {
@@ -204,6 +215,8 @@ extension MainWindowController {
             )
         }
     }
+
+    func demoFullscreen() { toggleFullscreen(nil) }
 
     func demoSeedRatings() {
         let values = [5, 3, 0, 4, 1, 2]

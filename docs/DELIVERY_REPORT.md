@@ -8,6 +8,25 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0f. v1.3.0 — open-from-Finder, fullscreen, folder-only scanning, sidebar rework
+
+- **Finder / Dock**: `application(_:open:)` plus `CFBundleDocumentTypes` (JPEG, WebP,
+  folders). Dropping a file on the icon or double-clicking it opens its folder and goes
+  fullscreen on that exact frame.
+- **Root-only scanning by default.** Opening `~/Desktop` used to walk every subfolder and
+  nearly hang; `View ▸ Include Subfolders` turns the walk back on, and the empty-folder
+  alert now says so.
+- **Stale frame on open fixed**: the viewer is cleared before a new folder is loaded, so
+  the photo can no longer lag behind the file name.
+- **Fullscreen** (F) with an unwinding Esc: zoom → fullscreen back to grid → quit.
+- **Sidebar** is history only (last 30, dead folders pruned), pinned folders on top,
+  scrollable, with a pin hit-target and ⌘D.
+- **Optional second shortcut** per action, empty by default, stored as `<name>_2` and
+  installed as a hidden menu twin (`allowsKeyEquivalentWhenHidden`).
+- **Settings**: Save shows a toast, Cancel and Esc discard edits.
+- Space-zoom now pans with *grab* semantics (photo follows the cursor); the held-button
+  zoom keeps the configured direction.
+
 ## 0e. v1.2.3 — Lightroom-style star filter operators
 
 The filter is no longer "N and up" only: the toolbar popup and View ▸ Filter by Rating now

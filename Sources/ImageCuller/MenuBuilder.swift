@@ -129,6 +129,13 @@ enum MenuBuilder {
         add(to: viewMenu, title: "Compare", action: #selector(MainWindowController.toggleCompare(_:)),
             binding: binding("compare", "tab"), target: target)
         viewMenu.addItem(.separator())
+        add(to: viewMenu, title: "Fullscreen", action: #selector(MainWindowController.toggleFullscreen(_:)),
+            binding: binding("toggle_fullscreen", "f"), target: target)
+        add(to: viewMenu, title: "Include Subfolders", action: #selector(MainWindowController.toggleSubfolders(_:)),
+            binding: ("", []), target: target)
+        add(to: viewMenu, title: "Pin Current Folder", action: #selector(MainWindowController.pinCurrentFolder(_:)),
+            binding: binding("pin_folder", "cmd+d"), target: target)
+        viewMenu.addItem(.separator())
         add(to: viewMenu, title: "Zoom In", action: #selector(MainWindowController.zoomIn(_:)),
             binding: binding("zoom_in", "cmd+="), target: target)
         add(to: viewMenu, title: "Zoom Out", action: #selector(MainWindowController.zoomOut(_:)),
@@ -172,7 +179,49 @@ enum MenuBuilder {
             keyEquivalent: "?"
         ).target = target
 
+        installAlternates(in: mainMenu, shortcuts: shortcuts)
         NSApp.mainMenu = mainMenu
+    }
+
+    /// Every configurable command gets a hidden twin carrying the optional
+    /// second shortcut. Hidden menu items still match key equivalents once
+    /// `allowsKeyEquivalentWhenHidden` is set, which is the only supported way
+    /// to bind two combinations to one action.
+    private static func installAlternates(in menu: NSMenu, shortcuts: [String: String]) {
+        let names: [Selector: String] = [
+            #selector(MainWindowController.rejectAction(_:)): "reject",
+            #selector(MainWindowController.pendingAction(_:)): "pending",
+            #selector(MainWindowController.pickAction(_:)): "pick",
+            #selector(MainWindowController.undoCull(_:)): "undo",
+            #selector(MainWindowController.nextImage(_:)): "next",
+            #selector(MainWindowController.previousImage(_:)): "previous",
+            #selector(MainWindowController.toggleGrid(_:)): "grid",
+            #selector(MainWindowController.toggleHistogram(_:)): "histogram",
+            #selector(MainWindowController.toggleClipping(_:)): "clipping",
+            #selector(MainWindowController.toggleCompare(_:)): "compare",
+            #selector(MainWindowController.zoomIn(_:)): "zoom_in",
+            #selector(MainWindowController.zoomOut(_:)): "zoom_out",
+            #selector(MainWindowController.toggleZoom(_:)): "toggle_zoom",
+            #selector(MainWindowController.toggleFullscreen(_:)): "toggle_fullscreen",
+            #selector(MainWindowController.renameCurrent(_:)): "rename",
+        ]
+        let snapshot = menu.items
+        for item in snapshot {
+            if let submenu = item.submenu {
+                installAlternates(in: submenu, shortcuts: shortcuts)
+            }
+            guard let action = item.action, let name = names[action],
+                  let alternate = shortcuts["\(name)_2"], !alternate.isEmpty
+            else { continue }
+            let (key, modifiers) = ShortcutConfig.keyEquivalent(alternate)
+            guard !key.isEmpty else { continue }
+            let twin = NSMenuItem(title: item.title, action: action, keyEquivalent: key)
+            twin.keyEquivalentModifierMask = modifiers
+            twin.target = item.target
+            twin.isHidden = true
+            twin.allowsKeyEquivalentWhenHidden = true
+            menu.addItem(twin)
+        }
     }
 
     /// Lightroom-style star filter: an operator row for ≥, = and ≤.

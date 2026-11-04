@@ -362,7 +362,10 @@ final class ViewerNSView: NSView {
         var x = positionAtDragStart.x
         var y = positionAtDragStart.y
 
-        switch panMode {
+        // Space-zoom is a grab gesture: the photo follows the cursor. The held
+        // left-button zoom keeps the configured direction.
+        let effectivePan: PanMode = mode == .sticky ? .grab : panMode
+        switch effectivePan {
         case .directed:
             // Drag right -> reveal what is to the right -> the layer moves left.
             if fractionX >= 0 {

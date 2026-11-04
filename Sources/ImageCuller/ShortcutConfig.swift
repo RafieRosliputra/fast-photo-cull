@@ -28,6 +28,8 @@ final class ShortcutConfig {
         "zoom_out": "cmd+-",
         "toggle_zoom": "space",
         "rename": "f2",
+        "toggle_fullscreen": "f",
+        "pin_folder": "cmd+d",
         "rate1": "1",
         "rate2": "2",
         "rate3": "3",
@@ -36,6 +38,8 @@ final class ShortcutConfig {
     ]
 
     private(set) var keys: [String: String] = ShortcutConfig.defaults
+    /// Optional second binding per action, empty by default. Stored as `<name>_2`.
+    private(set) var secondary: [String: String] = [:]
     private var watcher: DispatchSourceFileSystemObject?
     private var descriptor: Int32 = -1
     private var onChange: (() -> Void)?
@@ -75,10 +79,16 @@ final class ShortcutConfig {
             return
         }
         var merged = Self.defaults
+        var secondaries: [String: String] = [:]
         for (key, value) in raw where key != "_comment" && !value.isEmpty {
-            merged[key] = value
+            if key.hasSuffix("_2") {
+                secondaries[String(key.dropLast(2))] = value
+            } else {
+                merged[key] = value
+            }
         }
         keys = merged
+        secondary = secondaries
         FileHandle.standardError.write(
             Data("shortcuts: loaded \(keys["reject"] ?? "?")/\(keys["pending"] ?? "?")/\(keys["pick"] ?? "?")\n".utf8)
         )
@@ -135,9 +145,21 @@ final class ShortcutConfig {
         persist()
     }
 
+    func updateSecondary(_ name: String, to binding: String) {
+        if binding.isEmpty {
+            secondary.removeValue(forKey: name)
+        } else {
+            secondary[name] = binding
+        }
+        persist()
+    }
+
+    func secondaryBinding(_ name: String) -> String { secondary[name] ?? "" }
+
     func persist() {
-        var payload: [String: String] = ["_comment": "key map for ImageCuller; cmd+/shift+ prefixes"]
+        var payload: [String: String] = ["_comment": "key map for ImageCuller; cmd+/shift+ prefixes; <name>_2 = optional second binding"]
         for (key, value) in keys { payload[key] = value }
+        for (name, value) in secondary where !value.isEmpty { payload["\(name)_2"] = value }
         guard let data = try? JSONSerialization.data(
             withJSONObject: payload,
             options: [.prettyPrinted, .sortedKeys]

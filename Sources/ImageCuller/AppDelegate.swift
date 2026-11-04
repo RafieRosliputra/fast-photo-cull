@@ -4,6 +4,8 @@ import CullerCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: MainWindowController?
     private let shortcuts = ShortcutConfig.shared
+    /// URLs that arrived before the window existed.
+    private var pendingOpen: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // L2 thumbnail cache: installed before anything can decode, then swept so
@@ -32,6 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.openFolder(url: URL(fileURLWithPath: path), showErrors: false)
         }
         scheduleDemoHooks(arguments: arguments, controller: controller)
+
+        if !pendingOpen.isEmpty {
+            applyOpen(pendingOpen, to: controller)
+            pendingOpen.removeAll()
+        }
     }
 
     /// Purely for verification runs: lets the real viewer code path be driven
@@ -66,6 +73,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoToggleZoom() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { controller.nextImage(nil) }
         }
+        if arguments.contains("--demo-shortcuts") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowShortcutTab() }
+        }
+        if arguments.contains("--demo-save-toast") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowSettings() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { controller.demoSaveSettings() }
+        }
+        if arguments.contains("--demo-fullscreen") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoFullscreen() }
+        }
         if arguments.contains("--demo-toolbar") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoToolbarDump() }
         }
@@ -97,6 +114,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// Finder double-click, or dropping a file/folder on the Dock icon.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let first = urls.first else { return }
+        if let controller = windowController {
+            applyOpen([first] + urls.dropFirst(), to: controller)
+        } else {
+            pendingOpen = urls
+        }
+    }
+
+    private func applyOpen(_ urls: [URL], to controller: MainWindowController) {
+        guard let first = urls.first else { return }
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: first.path, isDirectory: &isDirectory)
+        guard exists else { return }
+        // A file dropped on the icon opens its folder and goes fullscreen on
+        // that file; a folder just opens.
+        controller.openExternal(first, fullscreen: !isDirectory.boolValue)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

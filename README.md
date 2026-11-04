@@ -32,7 +32,8 @@ ImageIO and Core Animation only.
 | Drag | pan; dragging to the window edge reaches the photo edge |
 | Space | toggle sticky zoom (level comes from the toolbar slider) |
 | ⌘= / ⌘− | zoom in / out, stays while you navigate |
-| Esc | fit; when already fitted, quit |
+| Esc | zoom → fullscreen (to grid) → quit, one step at a time |
+| F | fullscreen toggle |
 | ← / → | previous / next |
 | S / P / X | pick / pending / reject (`pending_`, `xx_`) |
 | ⌘Z | undo the last cull |
@@ -41,10 +42,16 @@ ImageIO and Core Animation only.
 | F2 | rename |
 | G / H / C / Tab | grid, histogram, clipping, compare |
 | Right click | open with, reveal, copy path, rename, rating, cull, trash, empty cache |
-| Hover left edge | folder sidebar (recent folders) |
+| Hover left edge | folder sidebar: pinned + last 30 folders, scrollable |
+| ⌘D | pin / unpin the current folder |
+| View ▸ Include Subfolders | scan deeper than the folder you opened |
 | Hover bottom edge | filmstrip, current frame ringed |
 
-Every binding is editable in Settings ▸ Shortcuts (click the key, press a new one).
+Every binding is editable in Settings ▸ Shortcuts (click the key, press a new one), and
+each action takes an **optional second shortcut** — empty by default, set only if you want one.
+
+Dropping a file on the Dock icon, or double-clicking an image with this app as its
+handler, opens that file's folder fullscreen on that frame.
 
 ## Build
 
