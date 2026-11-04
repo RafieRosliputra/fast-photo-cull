@@ -55,6 +55,11 @@ each action takes an **optional second shortcut** — empty by default, set only
 Dropping a file on the Dock icon, or double-clicking an image with this app as its
 handler, opens that file's folder fullscreen on that frame.
 
+**Make it the default for JPG/WebP:** ImageCuller ▸ *Set as Default for JPG & WebP*.
+The bundle declares `LSHandlerRank = Default` for `public.jpeg` and
+`org.webmproject.webp`; if Finder still opens Preview, a stale LaunchServices entry is
+usually to blame — `lsregister -u` the old copy (or move the app once) and try again.
+
 ## Build
 
 Requires macOS 14+ and Swift 6 command line tools. **No Xcode needed** — the `.app`

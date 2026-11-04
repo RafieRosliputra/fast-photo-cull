@@ -8,6 +8,19 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0i. v1.3.3 — becomes the default handler for JPG/WebP
+
+Root cause of "Always open with does not stick": three LaunchServices registrations of
+`com.johorstudio.imageculler` existed, two pointing at throwaway copies
+(`/tmp/relcheck`, `DELIVERABLES/`) whose Info.plist declared **no document types**. The
+handler was written against a bundle record that could not open the file, so double-click
+fell back to Preview.
+
+Fix: `LSHandlerRank` is now **Default** (was Alternate) with `CFBundleTypeExtensions`,
+plus an app-menu action *Set as Default for JPG & WebP* using
+`NSWorkspace.setDefaultApplication(at:toOpen:)`. Verified: opening a `.webp` without
+`-a` launches /Applications/ImageCuller.app and shows the file.
+
 ## 0h. v1.3.2 — Esc in the grid quits again
 
 The grid owns the keyboard in grid mode, and `GridView` did not implement

@@ -76,6 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if arguments.contains("--demo-shortcuts") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowShortcutTab() }
         }
+        if arguments.contains("--demo-set-default") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.setAsDefaultViewer(nil) }
+        }
         if arguments.contains("--demo-escape-grid") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoSendEscapeToGrid() }
         }

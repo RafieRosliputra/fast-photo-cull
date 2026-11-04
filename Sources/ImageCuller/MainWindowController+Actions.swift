@@ -309,6 +309,23 @@ extension MainWindowController {
         updateStatus()
     }
 
+    // MARK: - Default handler
+
+    @objc func setAsDefaultViewer(_ sender: Any?) {
+        let ok = DefaultHandler.setAsDefault()
+        let jpeg = DefaultHandler.isDefault(for: .jpeg)
+        let webp = DefaultHandler.isDefault(for: .webP)
+        if ok && jpeg && webp {
+            Toast.show("ImageCuller is the default for JPG & WebP", near: window)
+        } else {
+            presentAlert(
+                title: "Could not set the default",
+                message: "macOS kept the previous handler. Open the app from /Applications and try again, "
+                    + "or use Finder ▸ Get Info ▸ Open with ▸ Change All."
+            )
+        }
+    }
+
     // MARK: - Cache
 
     @objc func emptyCache(_ sender: Any?) {

@@ -24,6 +24,12 @@ enum MenuBuilder {
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
+        let setDefault = appMenu.addItem(
+            withTitle: "Set as Default for JPG & WebP",
+            action: #selector(MainWindowController.setAsDefaultViewer(_:)),
+            keyEquivalent: ""
+        )
+        setDefault.target = target
         appMenu.addItem(.separator())
         let preferences = appMenu.addItem(
             withTitle: "Settings…",
