@@ -8,6 +8,14 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0k. v1.3.6 — app icon
+
+New icon: the winged folder/photo mark, rebuilt on Apple's 1024 grid (824 px rounded
+square, radius 185) from the supplied artwork. The artwork is cropped 6 % inside the
+original tile so the mark fills the square, then masked to a rounded rect and exported to
+an .icns with every size from 16 to 1024. `CFBundleIconFile = AppIcon`; `build_app.sh`
+copies it into the bundle.
+
 ## 0j. v1.3.5 — crash when rebinding a shortcut
 
 `KeyRecorderView.draw` crashed the app the moment a shortcut cell entered record mode:

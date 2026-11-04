@@ -30,6 +30,9 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BINARY" "$OUT/Contents/MacOS/ImageCuller"
 cp "$ROOT/Resources/Info.plist" "$OUT/Contents/Info.plist"
+if [ -f "$ROOT/Resources/AppIcon.icns" ]; then
+    cp "$ROOT/Resources/AppIcon.icns" "$OUT/Contents/Resources/AppIcon.icns"
+fi
 if [ -d "$ROOT/Resources/Assets.xcassets" ]; then
     echo "app icon not compiled (no actool in CLT); skipping"
 fi

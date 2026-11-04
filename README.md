@@ -1,5 +1,7 @@
 # fast-photo-cull · ImageCuller
 
+![ImageCuller](docs/images/icon.png)
+
 A native macOS culler for large JPG/WebP folders. Built for speed: scroll to move,
 hold to zoom, one keystroke to reject, instant undo.
 
