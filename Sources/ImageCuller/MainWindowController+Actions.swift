@@ -188,6 +188,11 @@ extension MainWindowController {
         updateStatus()
     }
 
+    func demoStickyNav() {
+        viewer.demoStickyZoom(normalizedX: 0.22, normalizedY: 0.78)
+        updateStatus()
+    }
+
     func demoToggleZoom() {
         viewer.setStickyZoom(300)
         viewer.toggleStickyZoom()

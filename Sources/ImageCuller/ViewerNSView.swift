@@ -42,6 +42,9 @@ final class ViewerNSView: NSView {
     private var boostAnchor: CGPoint = .zero
 
     // Pan state
+    /// Where the viewport sits inside the photo, 0...1 on each axis. Kept across
+    /// navigation so a sticky zoom stays on the same part of the next frame.
+    private var normalizedPan = CGPoint(x: 0.5, y: 0.5)
     private var dragStart: CGPoint = .zero
     private var positionAtDragStart: CGPoint = .zero
     private var didPan = false
@@ -100,14 +103,16 @@ final class ViewerNSView: NSView {
         displayedImage = image
         imageLayer.contents = image
         layoutImageLayer()
-        if mode == .sticky {
-            // Sticky zoom survives navigation; the pan resets to centre.
-            baseScale = stickyZoomScale
+        if mode == .sticky || mode == .hold {
+            // The zoom and the part of the frame under it both survive
+            // navigation: same scale, same relative position in the next photo.
+            baseScale = mode == .sticky ? stickyZoomScale : holdZoomScale
             boost = 1.0
-            applyTransform(scale: currentScale, centered: true)
-        } else if mode == .hold {
-            // A new frame arrived mid-gesture: keep the gesture but re-centre.
-            applyTransform(scale: currentScale, centered: true)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            imageLayer.transform = CATransform3DMakeScale(currentScale, currentScale, 1)
+            CATransaction.commit()
+            restoreNormalizedPan()
         }
         needsDisplay = true
     }
@@ -123,7 +128,13 @@ final class ViewerNSView: NSView {
     override func layout() {
         super.layout()
         layoutImageLayer()
-        if mode != .fitted { applyTransform(scale: currentScale, centered: true) }
+        if mode != .fitted {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            imageLayer.transform = CATransform3DMakeScale(currentScale, currentScale, 1)
+            CATransaction.commit()
+            restoreNormalizedPan()
+        }
     }
 
     private func layoutImageLayer() {
@@ -172,6 +183,7 @@ final class ViewerNSView: NSView {
         }
         CATransaction.commit()
         clampPosition()
+        captureNormalizedPan()
     }
 
     private func currentTransformScale() -> CGFloat {
@@ -195,6 +207,7 @@ final class ViewerNSView: NSView {
         )
         CATransaction.commit()
         clampPosition()
+        captureNormalizedPan()
         onZoomStateChanged?(true)
         onZoomEnter?()
     }
@@ -204,6 +217,7 @@ final class ViewerNSView: NSView {
         mode = .fitted
         baseScale = 1
         boost = 1
+        normalizedPan = CGPoint(x: 0.5, y: 0.5)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         imageLayer.transform = CATransform3DIdentity
@@ -378,6 +392,27 @@ final class ViewerNSView: NSView {
         CATransaction.setDisableActions(true)
         imageLayer.position = CGPoint(x: min(max(x, minX), maxX), y: min(max(y, minY), maxY))
         CATransaction.commit()
+        captureNormalizedPan()
+    }
+
+    /// Records the viewport's position inside the photo as 0...1.
+    private func captureNormalizedPan() {
+        guard let (minX, maxX, minY, maxY) = positionRange() else { return }
+        let p = imageLayer.position
+        normalizedPan = CGPoint(
+            x: maxX - minX < 1 ? 0.5 : min(max(0, (p.x - minX) / (maxX - minX)), 1),
+            y: maxY - minY < 1 ? 0.5 : min(max(0, (p.y - minY) / (maxY - minY)), 1)
+        )
+    }
+
+    private func restoreNormalizedPan() {
+        guard let (minX, maxX, minY, maxY) = positionRange() else { return }
+        let x = maxX - minX < 1 ? fittedFrame.midX : minX + normalizedPan.x * (maxX - minX)
+        let y = maxY - minY < 1 ? fittedFrame.midY : minY + normalizedPan.y * (maxY - minY)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        imageLayer.position = CGPoint(x: x, y: y)
+        CATransaction.commit()
     }
 
     private func positionRange() -> (CGFloat, CGFloat, CGFloat, CGFloat)? {
@@ -445,6 +480,14 @@ final class ViewerNSView: NSView {
                 withAttributes: attributes
             )
         }
+    }
+
+    func demoStickyZoom(normalizedX: CGFloat, normalizedY: CGFloat) {
+        enter(
+            .sticky,
+            scale: stickyZoomScale,
+            at: CGPoint(x: bounds.width * normalizedX, y: bounds.height * normalizedY)
+        )
     }
 
     func demoZoom() {

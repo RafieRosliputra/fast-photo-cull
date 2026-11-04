@@ -66,6 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoToggleZoom() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { controller.nextImage(nil) }
         }
+        if arguments.contains("--demo-sticky-nav") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoStickyNav() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { controller.nextImage(nil) }
+        }
         if arguments.contains("--demo-strip") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoFilmstrip() }
         }

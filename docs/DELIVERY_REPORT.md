@@ -8,6 +8,13 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0c. v1.2.1 — sticky zoom keeps its position
+
+Space-zoom used to re-centre the viewport on every navigation. The viewer now records
+where the viewport sits inside the photo as a 0...1 pair on each axis and replays it on
+the next/previous frame, so zooming into the face stays on the face.
+Evidence: `verification/pan-before.png`, `verification/pan-after.png`.
+
 ## 0b. v1.2 — the 16-item interaction batch
 
 | # | Request | Status |
