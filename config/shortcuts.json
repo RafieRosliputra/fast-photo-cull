@@ -1,0 +1,16 @@
+{
+  "_comment": "key map for ImageCuller; use cmd+, none for letters",
+  "clipping": "c",
+  "compare": "tab",
+  "export": "cmd+e",
+  "focus_peaking": "f",
+  "grid": "g",
+  "histogram": "h",
+  "next": "down",
+  "open": "cmd+o",
+  "pending": "p",
+  "pick": "s",
+  "previous": "up",
+  "reject": "x",
+  "undo": "cmd+z"
+}

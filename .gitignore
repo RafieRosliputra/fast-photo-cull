@@ -1,0 +1,17 @@
+# build output
+.build/
+.swiftpm/
+*.xcodeproj
+*.xcworkspace
+
+# generated test corpus (13 GB, reproducible with Scripts/generate_test_data.py)
+TEST_DATA/
+
+# app bundle and signed artifacts
+DELIVERABLES/
+
+# runtime state and verification evidence (contains client photo screenshots)
+STATE/
+
+# macOS
+.DS_Store

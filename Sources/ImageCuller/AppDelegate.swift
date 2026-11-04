@@ -1,0 +1,84 @@
+import AppKit
+import CullerCore
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var windowController: MainWindowController?
+    private let shortcuts = ShortcutConfig.shared
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // L2 thumbnail cache: installed before anything can decode, then swept so
+        // a folder reopened after a week starts clean.
+        if ImageStore.diskCache == nil {
+            ImageStore.diskCache = DiskThumbnailCache(root: DiskThumbnailCache.defaultRoot())
+        }
+        ImageStore.diskCache?.sweep(olderThan: 7)
+
+        let controller = MainWindowController()
+        windowController = controller
+        MenuBuilder.install(target: controller, shortcuts: shortcuts.keys)
+        shortcuts.startWatching { [weak self] in
+            guard let self, let controller = self.windowController else { return }
+            MenuBuilder.install(target: controller, shortcuts: self.shortcuts.keys)
+            controller.refreshMenuState()
+        }
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        controller.sweepStaleCacheAtLaunch()
+
+        let arguments = CommandLine.arguments
+        if let flagIndex = arguments.firstIndex(of: "--folder"), arguments.count > flagIndex + 1 {
+            controller.openFolder(url: URL(fileURLWithPath: arguments[flagIndex + 1]), showErrors: false)
+        } else if let path = UserDefaults.standard.string(forKey: "lastFolder") {
+            controller.openFolder(url: URL(fileURLWithPath: path), showErrors: false)
+        }
+        scheduleDemoHooks(arguments: arguments, controller: controller)
+    }
+
+    /// Purely for verification runs: lets the real viewer code path be driven
+    /// without synthetic CGEvents (which need Accessibility approval).
+    private func scheduleDemoHooks(arguments: [String], controller: MainWindowController) {
+        if arguments.contains("--demo-zoom") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoZoom() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) { controller.demoEndZoom() }
+        }
+        if arguments.contains("--demo-cull") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.rejectAction(nil) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { controller.undoCull(nil) }
+        }
+        if arguments.contains("--demo-grid") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.toggleGrid(nil) }
+        }
+        if arguments.contains("--demo-analyze") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                controller.toggleHistogram(nil)
+            }
+        }
+        if arguments.contains("--demo-settings") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoShowSettings() }
+        }
+        if arguments.contains("--demo-sidebar") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoShowSidebar() }
+        }
+        if arguments.contains("--demo-rate") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoRate(4) }
+        }
+        if arguments.contains("--demo-sticky-zoom") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoToggleZoom() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { controller.nextImage(nil) }
+        }
+        if arguments.contains("--demo-strip") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoFilmstrip() }
+        }
+        if arguments.contains("--demo-scroll") {
+            for step in 1...6 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 + Double(step) * 0.7) {
+                    controller.nextImage(nil)
+                }
+            }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+}

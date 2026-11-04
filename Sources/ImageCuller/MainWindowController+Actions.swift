@@ -1,0 +1,205 @@
+import AppKit
+import CullerCore
+import UniformTypeIdentifiers
+
+extension MainWindowController {
+
+    // MARK: - Zoom
+
+    @objc func zoomIn(_ sender: Any?) {
+        viewer.zoomStep(by: 1.25)
+        zoomSlider?.doubleValue = Double(viewer.stickyZoomScale * 100)
+        updateStatus()
+    }
+
+    @objc func zoomOut(_ sender: Any?) {
+        viewer.zoomStep(by: 0.8)
+        zoomSlider?.doubleValue = Double(viewer.stickyZoomScale * 100)
+        updateStatus()
+    }
+
+    @objc func toggleZoom(_ sender: Any?) {
+        viewer.toggleStickyZoom()
+        updateStatus()
+    }
+
+    @objc func zoomSliderChanged(_ sender: NSSlider) {
+        viewer.setStickyZoom(sender.doubleValue)
+        _ = sender
+        updateStatus()
+    }
+
+    func handleEscape() {
+        if viewer.zoomActive {
+            viewer.resetZoom()
+        } else if overlay.showCompare {
+            overlay.showCompare = false
+        } else {
+            NSApp.terminate(nil)
+        }
+    }
+
+    // MARK: - Ratings
+
+    @objc func rateOne(_ sender: Any?) { rate(1) }
+    @objc func rateTwo(_ sender: Any?) { rate(2) }
+    @objc func rateThree(_ sender: Any?) { rate(3) }
+    @objc func rateFour(_ sender: Any?) { rate(4) }
+    @objc func rateFive(_ sender: Any?) { rate(5) }
+
+    func rate(_ value: Int) {
+        guard engine.count > 0 else { return }
+        engine.setRating(value)
+        updateStatus()
+    }
+
+    @objc func rateFromMenu(_ sender: Any?) { rate(0) }
+
+    @objc func escapePressed(_ sender: Any?) { handleEscape() }
+
+    @objc func middleClick(_ sender: Any?) {
+        guard engine.count > 0 else { return }
+        engine.toggleFiveStars()
+        updateStatus()
+    }
+
+    // MARK: - Rename
+
+    @objc func renameCurrent(_ sender: Any?) {
+        guard let image = engine.currentImage else { return }
+        let alert = NSAlert()
+        alert.messageText = "Rename File"
+        alert.informativeText = "Extension .\(image.fileExtension) is kept automatically."
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = image.url.deletingPathExtension().lastPathComponent
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != image.url.deletingPathExtension().lastPathComponent else { return }
+        switch engine.renameCurrent(to: name) {
+        case .success:
+            updateStatus()
+        case let .failure(error):
+            presentAlert(title: "Rename failed", message: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Context menu
+
+    func showContextMenu(for event: NSEvent) {
+        guard let image = engine.currentImage else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+        let openWithMenu = NSMenu()
+        for app in NSWorkspace.shared.urlsForApplications(toOpen: image.url).prefix(6) {
+            let item = NSMenuItem(
+                title: app.deletingPathExtension().lastPathComponent,
+                action: #selector(openWithApplication(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = app
+            openWithMenu.addItem(item)
+        }
+        if openWithMenu.items.isEmpty {
+            openWithMenu.addItem(NSMenuItem(title: "No applications", action: nil, keyEquivalent: ""))
+        }
+        openWith.submenu = openWithMenu
+        menu.addItem(openWith)
+
+        menu.addItem(withTitle: "Reveal in Finder", action: #selector(revealInFinder(_:)), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Copy Path", action: #selector(copyPath(_:)), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Rename…   F2", action: #selector(renameCurrent(_:)), keyEquivalent: "").target = self
+
+        let ratingItem = NSMenuItem(title: "Rating", action: nil, keyEquivalent: "")
+        let ratingMenu = NSMenu()
+        let current = engine.rating(for: image)
+        for stars in 0...5 {
+            let title = stars == 0 ? "☆☆☆☆☆  None" : String(repeating: "★", count: stars) + String(repeating: "☆", count: 5 - stars)
+            let item = NSMenuItem(title: title, action: #selector(setRatingFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = stars
+            item.state = current == stars ? .on : .off
+            ratingMenu.addItem(item)
+        }
+        ratingItem.submenu = ratingMenu
+        menu.addItem(ratingItem)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Pick", action: #selector(pickAction(_:)), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Pending", action: #selector(pendingAction(_:)), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Reject", action: #selector(rejectAction(_:)), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Move to Trash", action: #selector(moveToTrash(_:)), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Empty Cache", action: #selector(emptyCache(_:)), keyEquivalent: "").target = self
+
+        NSMenu.popUpContextMenu(menu, with: event, for: viewer)
+    }
+
+    @objc func setRatingFromMenu(_ sender: NSMenuItem) {
+        rate(sender.tag)
+    }
+
+    @objc func openWithApplication(_ sender: NSMenuItem) {
+        guard let appURL = sender.representedObject as? URL,
+              let image = engine.currentImage else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        NSWorkspace.shared.open([image.url], withApplicationAt: appURL, configuration: configuration)
+    }
+
+    @objc func copyPath(_ sender: Any?) {
+        guard let image = engine.currentImage else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(image.url.path, forType: .string)
+        flashStatus("Path copied")
+    }
+
+    @objc func moveToTrash(_ sender: Any?) {
+        guard let image = engine.currentImage else { return }
+        let alert = NSAlert()
+        alert.messageText = "Move \(image.name) to Trash?"
+        alert.informativeText = "It stays recoverable from the Trash."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Move to Trash")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try FileManager.default.trashItem(at: image.url, resultingItemURL: nil)
+            engine.forgetCurrent()
+            updateStatus()
+        } catch {
+            presentAlert(title: "Could not move to Trash", message: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Demo hooks (verification only)
+
+    func demoShowSettings() { showPreferences(nil) }
+
+    func demoShowSidebar() { setSidebarVisible(true) }
+
+    func demoRate(_ stars: Int) {
+        engine.setRating(stars, advance: false)
+        updateStatus()
+    }
+
+    func demoToggleZoom() {
+        viewer.setStickyZoom(300)
+        viewer.toggleStickyZoom()
+        updateStatus()
+    }
+
+    // MARK: - Cache
+
+    @objc func emptyCache(_ sender: Any?) {
+        let result = engine.emptyCaches()
+        let diskMB = ImageStore.diskCache.map { Double($0.totalBytes) / 1_048_576 } ?? 0
+        flashStatus(String(format: "Cache cleared · %d files removed · %.0f MB now", result.disk, diskMB))
+        updateStatus()
+    }
+}
