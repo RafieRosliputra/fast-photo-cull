@@ -8,6 +8,13 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0e. v1.2.3 — Lightroom-style star filter operators
+
+The filter is no longer "N and up" only: the toolbar popup and View ▸ Filter by Rating now
+offer **≥ ★n**, **= ★n** and **≤ ★n**, plus All. Unrated frames never match a starred
+filter, so an all-cache expiry does not silently pollute a "≤ 2★" view.
+Menu structure verified by dumping the menu at runtime (`≥ ×5`, `= ×5`, `≤ ×5`).
+
 ## 0d. v1.2.2 — stars everywhere, filter by rating
 
 - Status bar stars are drawn yellow; the loupe carries a ★ badge top-left; grid cells and

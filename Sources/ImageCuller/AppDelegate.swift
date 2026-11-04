@@ -79,7 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if arguments.contains("--demo-filter") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoSeedRatings() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { controller.demoShowGrid() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { controller.demoApplyFilter(3) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+                controller.demoApplyFilter(.atLeast, 3)
+            }
         }
         if arguments.contains("--demo-sticky-nav") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoStickyNav() }

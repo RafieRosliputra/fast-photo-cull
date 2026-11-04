@@ -189,6 +189,13 @@ extension MainWindowController {
     }
 
     func demoToolbarDump() {
+        for item in filterPopup?.menu?.items ?? [] {
+            if item.isSeparatorItem {
+                FileHandle.standardError.write(Data("FM ----\n".utf8))
+            } else {
+                FileHandle.standardError.write(Data("FM \(item.title) tag=\(item.tag)\n".utf8))
+            }
+        }
         for item in window?.toolbar?.items ?? [] {
             let frame = item.view.map { NSStringFromRect($0.frame) } ?? "nil"
             let hidden = item.view?.isHidden.description ?? "-"
@@ -209,9 +216,9 @@ extension MainWindowController {
         updateStatus()
     }
 
-    func demoApplyFilter(_ stars: Int) {
-        engine.setRatingFilter(stars)
-        filterPopup?.selectItem(at: stars)
+    func demoApplyFilter(_ mode: RatingFilterMode, _ stars: Int) {
+        engine.setRatingFilter(mode: mode, value: stars)
+        filterPopup?.selectItem(withTag: filterTag)
         updateStatus()
     }
 
@@ -231,13 +238,22 @@ extension MainWindowController {
     // MARK: - Rating filter
 
     @objc func filterPopupChanged(_ sender: NSPopUpButton) {
-        engine.setRatingFilter(sender.indexOfSelectedItem)
-        updateStatus()
+        applyFilterTag(sender.selectedItem?.tag ?? 0)
     }
 
     @objc func setFilterFromMenu(_ sender: NSMenuItem) {
-        engine.setRatingFilter(sender.tag)
-        filterPopup?.selectItem(at: engine.ratingFilter)
+        applyFilterTag(sender.tag)
+        filterPopup?.selectItem(withTag: sender.tag)
+    }
+
+    private func applyFilterTag(_ tag: Int) {
+        if tag == 0 {
+            engine.setRatingFilter(mode: .atLeast, value: 0)
+        } else {
+            let mode: RatingFilterMode = tag / 100 == 1 ? .atLeast : (tag / 100 == 2 ? .equals : .atMost)
+            engine.setRatingFilter(mode: mode, value: tag % 100)
+        }
+        filterPopup?.selectItem(withTag: filterTag)
         updateStatus()
     }
 

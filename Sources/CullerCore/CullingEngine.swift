@@ -66,8 +66,12 @@ public final class CullingEngine {
         didSet { applyPrefetchConfiguration() }
     }
 
-    /// 0 shows everything, N shows frames rated N or better.
-    public private(set) var ratingFilter: Int = 0
+    /// Star filter, Lightroom style: an operator plus a star count.
+    /// A value of 0 means "no filter"; unrated frames never match a starred filter.
+    public private(set) var ratingFilterMode: RatingFilterMode = .atLeast
+    public private(set) var ratingFilterValue: Int = 0
+
+    public var ratingFilter: Int { ratingFilterValue }
 
     public var onCatalogChanged: (() -> Void)?
     public var onRatingChanged: (() -> Void)?
@@ -123,20 +127,32 @@ public final class CullingEngine {
     public var totalCount: Int { allImages.count }
 
     private func matchesFilter(_ image: ImageFile) -> Bool {
-        ratingFilter == 0 || ratings.rating(for: image.url.path) >= ratingFilter
+        guard ratingFilterValue > 0 else { return true }
+        let rating = ratings.rating(for: image.url.path)
+        guard rating > 0 else { return false }
+        switch ratingFilterMode {
+        case .atLeast: return rating >= ratingFilterValue
+        case .atMost: return rating <= ratingFilterValue
+        case .equals: return rating == ratingFilterValue
+        }
     }
 
     private func filtered(_ source: [ImageFile]) -> [ImageFile] {
-        ratingFilter == 0 ? source : source.filter(matchesFilter)
+        ratingFilterValue == 0 ? source : source.filter(matchesFilter)
     }
 
     /// Changes the star filter and rebuilds the visible list, staying on the
     /// frame that was on screen if it still matches.
     public func setRatingFilter(_ value: Int) {
+        setRatingFilter(mode: ratingFilterMode, value: value)
+    }
+
+    public func setRatingFilter(mode: RatingFilterMode, value: Int) {
         let clamped = max(0, min(5, value))
-        guard clamped != ratingFilter else { return }
+        guard clamped != ratingFilterValue || mode != ratingFilterMode else { return }
         let keep = currentImage
-        ratingFilter = clamped
+        ratingFilterMode = mode
+        ratingFilterValue = clamped
         images = filtered(allImages)
         if let keep, let index = images.firstIndex(where: { $0.id == keep.id }) {
             currentIndex = index
@@ -146,11 +162,11 @@ public final class CullingEngine {
         onCatalogChanged?()
         if images.isEmpty {
             onCurrentChanged?()
-            onStatus?(clamped == 0 ? "Showing all \(allImages.count) images" : "No images with \(clamped)+ stars")
+            onStatus?(clamped == 0 ? "Showing all \(allImages.count) images" : "No images match the star filter")
         } else {
             onStatus?(clamped == 0
                 ? "Showing all \(allImages.count) images"
-                : "Showing \(images.count) of \(allImages.count) images at \(clamped)+ stars")
+                : "Showing \(images.count) of \(allImages.count) images (\(mode.symbol) \(clamped)★)")
             show(index: currentIndex)
         }
     }

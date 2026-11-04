@@ -353,7 +353,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         engine.onCatalogChanged = { [weak self] in
             guard let self else { return }
-            self.filterPopup?.selectItem(at: self.engine.ratingFilter)
+            self.filterPopup?.selectItem(withTag: self.filterTag)
             self.grid.reload()
             self.filmstrip.reload()
             self.updateEmptyState()
@@ -805,6 +805,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
+    /// Encodes the current filter into one integer shared by the popup and the menu.
+    static func filterTag(mode: RatingFilterMode, value: Int) -> Int {
+        switch mode {
+        case .atLeast: 100 + value
+        case .equals: 200 + value
+        case .atMost: 300 + value
+        }
+    }
+
+    var filterTag: Int {
+        guard engine.ratingFilterValue > 0 else { return 0 }
+        return Self.filterTag(mode: engine.ratingFilterMode, value: engine.ratingFilterValue)
+    }
+
     func refreshMenuState() {
         NSApp.mainMenu?.update()
     }
@@ -854,7 +868,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             menuItem.state = mode == .grid ? .on : .off
             return hasImages
         case #selector(setFilterFromMenu(_:)):
-            menuItem.state = menuItem.tag == engine.ratingFilter ? .on : .off
+            menuItem.state = menuItem.tag == filterTag ? .on : .off
             return true
         default:
             return true
@@ -924,13 +938,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
         if itemIdentifier == ItemID.filter {
             let popup = NSPopUpButton(frame: .zero, pullsDown: false)
-            popup.addItems(withTitles: ["All", "★1+", "★2+", "★3+", "★4+", "★5"])
+            popup.menu = MenuBuilder.ratingFilterMenu(target: self)
             popup.controlSize = .small
             popup.font = NSFont.systemFont(ofSize: 11)
             popup.target = self
             popup.action = #selector(filterPopupChanged(_:))
             popup.toolTip = "Show only frames rated at least N stars"
-            popup.selectItem(at: engine.ratingFilter)
+            popup.selectItem(withTag: filterTag)
             filterPopup = popup
 
             let container = NSView()
@@ -938,7 +952,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             popup.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(popup)
             NSLayoutConstraint.activate([
-                container.widthAnchor.constraint(equalToConstant: 92),
+                container.widthAnchor.constraint(equalToConstant: 104),
                 container.heightAnchor.constraint(equalToConstant: 22),
                 popup.leadingAnchor.constraint(equalTo: container.leadingAnchor),
                 popup.trailingAnchor.constraint(equalTo: container.trailingAnchor),

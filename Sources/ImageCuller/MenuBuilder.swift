@@ -1,4 +1,5 @@
 import AppKit
+import CullerCore
 
 /// Builds the main menu.
 ///
@@ -118,19 +119,7 @@ enum MenuBuilder {
             binding: binding("grid", "g"), target: target)
 
         let filterItem = NSMenuItem(title: "Filter by Rating", action: nil, keyEquivalent: "")
-        let filterMenu = NSMenu()
-        for stars in 0...5 {
-            let title = stars == 0 ? "All" : String(repeating: "★", count: stars) + " and up"
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(MainWindowController.setFilterFromMenu(_:)),
-                keyEquivalent: ""
-            )
-            item.tag = stars
-            item.target = target
-            filterMenu.addItem(item)
-        }
-        filterItem.submenu = filterMenu
+        filterItem.submenu = ratingFilterMenu(target: target)
         viewMenu.addItem(filterItem)
         viewMenu.addItem(.separator())
         add(to: viewMenu, title: "Histogram", action: #selector(MainWindowController.toggleHistogram(_:)),
@@ -184,6 +173,34 @@ enum MenuBuilder {
         ).target = target
 
         NSApp.mainMenu = mainMenu
+    }
+
+    /// Lightroom-style star filter: an operator row for ≥, = and ≤.
+    static func ratingFilterMenu(target: MainWindowController) -> NSMenu {
+        let menu = NSMenu()
+        let all = NSMenuItem(
+            title: "All",
+            action: #selector(MainWindowController.setFilterFromMenu(_:)),
+            keyEquivalent: ""
+        )
+        all.tag = 0
+        all.target = target
+        menu.addItem(all)
+
+        for mode in RatingFilterMode.allCases {
+            menu.addItem(.separator())
+            for stars in 1...5 {
+                let item = NSMenuItem(
+                    title: "\(mode.symbol) " + String(repeating: "★", count: stars),
+                    action: #selector(MainWindowController.setFilterFromMenu(_:)),
+                    keyEquivalent: ""
+                )
+                item.tag = MainWindowController.filterTag(mode: mode, value: stars)
+                item.target = target
+                menu.addItem(item)
+            }
+        }
+        return menu
     }
 
     @discardableResult

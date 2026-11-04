@@ -57,6 +57,29 @@ public final class ImageFile: Identifiable, Hashable, @unchecked Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+/// How a star filter compares, Lightroom style.
+public enum RatingFilterMode: String, Sendable, CaseIterable {
+    case atLeast
+    case equals
+    case atMost
+
+    public var symbol: String {
+        switch self {
+        case .atLeast: "≥"
+        case .atMost: "≤"
+        case .equals: "="
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .atLeast: "at least"
+        case .atMost: "at most"
+        case .equals: "exactly"
+        }
+    }
+}
+
 /// Prefix conventions. Kept in one place so that the scanner, the renamer and
 /// the undo stack can never disagree about what counts as a cull marker.
 public enum RenameProtocol {
