@@ -83,6 +83,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var settingsController: SettingsWindowController?
     private(set) var centerFilmstripOnNextChange = false
     var zoomSlider: NSSlider?
+    var filterPopup: NSPopUpButton?
     private var statusResetWork: DispatchWorkItem?
     private var resizeWork: DispatchWorkItem?
 
@@ -321,10 +322,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     private func installToolbar() {
-        let toolbar = NSToolbar(identifier: "com.johorstudio.culler.toolbar")
+        // The identifier is versioned and autosave is off: a saved toolbar
+        // configuration otherwise wins over the default list forever, which hid
+        // newly added items (the star filter) on machines that had run an
+        // earlier build.
+        let toolbar = NSToolbar(identifier: "com.johorstudio.culler.toolbar.v2")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
-        toolbar.allowsUserCustomization = true
+        toolbar.allowsUserCustomization = false
+        toolbar.autosavesConfiguration = false
         window?.toolbar = toolbar
     }
 
@@ -347,6 +353,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
         engine.onCatalogChanged = { [weak self] in
             guard let self else { return }
+            self.filterPopup?.selectItem(at: self.engine.ratingFilter)
             self.grid.reload()
             self.filmstrip.reload()
             self.updateEmptyState()
@@ -358,6 +365,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         engine.onDecodedCurrent = { [weak self] _, decoded in
             guard let self else { return }
             self.viewer.display(decoded.image)
+            if let image = self.engine.currentImage { self.overlay.rating = self.engine.rating(for: image) }
             self.overlay.setDecodeInfo(megapixels: 0, decodeSeconds: decoded.decodeSeconds)
             self.overlay.display(decoded.image)
             self.updateStatus()
@@ -502,7 +510,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         setMode(mode == .loupe ? .grid : .loupe)
     }
 
-    private func setMode(_ newMode: ViewMode) {
+    func setMode(_ newMode: ViewMode) {
         mode = newMode
         grid.isHidden = newMode == .loupe
         viewer.isHidden = newMode == .grid
@@ -693,11 +701,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             parts.append(String(format: "%.1f MP", mp))
         }
         parts.append(engine.currentImage?.decision.label ?? "")
+        var starText: String?
         if let image = engine.currentImage {
             let stars = engine.rating(for: image)
-            parts.append(stars == 0
-                ? "☆☆☆☆☆"
-                : String(repeating: "★", count: stars) + String(repeating: "☆", count: 5 - stars))
+            let text = String(repeating: "★", count: stars)
+                + String(repeating: "☆", count: 5 - stars)
+            starText = text
+            parts.append(text)
         }
         if viewer.zoomActive {
             parts.append(String(format: "%.0f%%", Double(viewer.stickyZoomScale * 100)))
@@ -713,7 +723,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             overlay.showCompare ? "CMP" : nil,
         ].compactMap { $0 }
         if !flags.isEmpty { parts.append(flags.joined(separator: "+")) }
-        statusLabel.stringValue = parts.joined(separator: "   ·   ")
+        let joined = parts.joined(separator: "   ·   ")
+        let attributed = NSMutableAttributedString(
+            string: joined,
+            attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]
+        )
+        if let starText,
+           let range = joined.range(of: starText) {
+            attributed.addAttribute(
+                .foregroundColor,
+                value: NSColor.systemYellow,
+                range: NSRange(range, in: joined)
+            )
+        }
+        statusLabel.attributedStringValue = attributed
     }
 
     func flashStatus(_ message: String) {
@@ -827,6 +853,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(toggleGrid(_:)):
             menuItem.state = mode == .grid ? .on : .off
             return hasImages
+        case #selector(setFilterFromMenu(_:)):
+            menuItem.state = menuItem.tag == engine.ratingFilter ? .on : .off
+            return true
         default:
             return true
         }
@@ -840,13 +869,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         static let histogram = NSToolbarItem.Identifier("histogram")
         static let clipping = NSToolbarItem.Identifier("clipping")
         static let zoom = NSToolbarItem.Identifier("zoom")
+        static let filter = NSToolbarItem.Identifier("filter")
         static let undo = NSToolbarItem.Identifier("undo")
         static let export = NSToolbarItem.Identifier("export")
         static let preferences = NSToolbarItem.Identifier("preferences")
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [ItemID.open, ItemID.zoom, ItemID.grid, ItemID.histogram, ItemID.clipping,
+        [ItemID.open, ItemID.zoom, ItemID.filter, ItemID.grid, ItemID.histogram, ItemID.clipping,
          .flexibleSpace, ItemID.undo, ItemID.export, ItemID.preferences]
     }
 
@@ -892,6 +922,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return zoomItem
         }
 
+        if itemIdentifier == ItemID.filter {
+            let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+            popup.addItems(withTitles: ["All", "★1+", "★2+", "★3+", "★4+", "★5"])
+            popup.controlSize = .small
+            popup.font = NSFont.systemFont(ofSize: 11)
+            popup.target = self
+            popup.action = #selector(filterPopupChanged(_:))
+            popup.toolTip = "Show only frames rated at least N stars"
+            popup.selectItem(at: engine.ratingFilter)
+            filterPopup = popup
+
+            let container = NSView()
+            container.translatesAutoresizingMaskIntoConstraints = false
+            popup.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(popup)
+            NSLayoutConstraint.activate([
+                container.widthAnchor.constraint(equalToConstant: 92),
+                container.heightAnchor.constraint(equalToConstant: 22),
+                popup.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                popup.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                popup.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            ])
+            let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+            item.label = "Filter"
+            item.paletteLabel = "Filter"
+            item.toolTip = "Filter by star rating"
+            item.view = container
+            return item
+        }
+
         let spec: (label: String, symbol: String, action: Selector, tooltip: String)
         switch itemIdentifier {
         case ItemID.open:
@@ -911,6 +971,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         default:
             return nil
         }
+
 
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
         item.label = spec.label

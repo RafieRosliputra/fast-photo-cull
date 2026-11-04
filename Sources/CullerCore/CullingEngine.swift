@@ -30,6 +30,9 @@ public enum DecisionAction: String, Sendable, CaseIterable {
 /// results are delivered back on the main queue.
 public final class CullingEngine {
     public private(set) var folder: URL?
+    /// The whole folder.
+    private var allImages: [ImageFile] = []
+    /// What the UI navigates: `allImages` narrowed by the star filter.
     public private(set) var images: [ImageFile] = []
     public private(set) var currentIndex: Int = 0
 
@@ -62,6 +65,9 @@ public final class CullingEngine {
     public var prefetchWindow: Int {
         didSet { applyPrefetchConfiguration() }
     }
+
+    /// 0 shows everything, N shows frames rated N or better.
+    public private(set) var ratingFilter: Int = 0
 
     public var onCatalogChanged: (() -> Void)?
     public var onRatingChanged: (() -> Void)?
@@ -99,7 +105,8 @@ public final class CullingEngine {
     public func open(folder: URL, recursive: Bool = true) throws -> Int {
         let scanned = try FileScanner.scan(root: folder, recursive: recursive)
         self.folder = folder
-        self.images = scanned
+        self.allImages = scanned
+        self.images = filtered(scanned)
         self.currentIndex = 0
         self.undo.removeAll()
         cache.removeAll()
@@ -113,9 +120,57 @@ public final class CullingEngine {
 
     public var count: Int { images.count }
 
+    public var totalCount: Int { allImages.count }
+
+    private func matchesFilter(_ image: ImageFile) -> Bool {
+        ratingFilter == 0 || ratings.rating(for: image.url.path) >= ratingFilter
+    }
+
+    private func filtered(_ source: [ImageFile]) -> [ImageFile] {
+        ratingFilter == 0 ? source : source.filter(matchesFilter)
+    }
+
+    /// Changes the star filter and rebuilds the visible list, staying on the
+    /// frame that was on screen if it still matches.
+    public func setRatingFilter(_ value: Int) {
+        let clamped = max(0, min(5, value))
+        guard clamped != ratingFilter else { return }
+        let keep = currentImage
+        ratingFilter = clamped
+        images = filtered(allImages)
+        if let keep, let index = images.firstIndex(where: { $0.id == keep.id }) {
+            currentIndex = index
+        } else {
+            currentIndex = min(currentIndex, max(0, images.count - 1))
+        }
+        onCatalogChanged?()
+        if images.isEmpty {
+            onCurrentChanged?()
+            onStatus?(clamped == 0 ? "Showing all \(allImages.count) images" : "No images with \(clamped)+ stars")
+        } else {
+            onStatus?(clamped == 0
+                ? "Showing all \(allImages.count) images"
+                : "Showing \(images.count) of \(allImages.count) images at \(clamped)+ stars")
+            show(index: currentIndex)
+        }
+    }
+
+    /// Re-applies the current filter after a rating changes.
+    private func reapplyFilter(keeping image: ImageFile?) {
+        guard ratingFilter > 0 else { return }
+        images = filtered(allImages)
+        if let image, let index = images.firstIndex(where: { $0.id == image.id }) {
+            currentIndex = index
+        } else {
+            currentIndex = min(currentIndex, max(0, images.count - 1))
+        }
+        onCatalogChanged?()
+    }
+
     /// Clears the catalog without touching anything on disk.
     public func openEmpty() {
         folder = nil
+        allImages = []
         images = []
         currentIndex = 0
         undo.removeAll()
@@ -367,7 +422,12 @@ public final class CullingEngine {
             detail: nil
         )
         onRatingChanged?()
-        if advance { advanceAfterDecision() }
+        reapplyFilter(keeping: image)
+        if advance {
+            advanceAfterDecision()
+        } else if let index = images.firstIndex(where: { $0.id == image.id }) {
+            show(index: index, decode: false)
+        }
         return clamped
     }
 
@@ -413,7 +473,8 @@ public final class CullingEngine {
     /// Drops the current frame from the catalog after it leaves the disk.
     public func forgetCurrent() {
         guard images.indices.contains(currentIndex) else { return }
-        images.remove(at: currentIndex)
+        let removed = images.remove(at: currentIndex)
+        allImages.removeAll { $0.id == removed.id }
         if currentIndex >= images.count { currentIndex = max(0, images.count - 1) }
         onCatalogChanged?()
         if images.isEmpty {
@@ -500,8 +561,13 @@ public final class CullingEngine {
         let payload: [String: Any] = [
             "folder": folder?.path ?? "",
             "exported": ISO8601DateFormatter().string(from: Date()),
-            "images": images.map {
-                ["id": $0.id, "name": $0.name, "decision": $0.decision.rawValue]
+            "images": allImages.map {
+                [
+                    "id": $0.id,
+                    "name": $0.name,
+                    "decision": $0.decision.rawValue,
+                    "rating": ratings.rating(for: $0.url.path),
+                ]
             },
         ]
         let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])

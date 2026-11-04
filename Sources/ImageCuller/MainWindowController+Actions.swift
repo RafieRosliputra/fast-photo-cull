@@ -50,7 +50,7 @@ extension MainWindowController {
     func rate(_ value: Int) {
         guard engine.count > 0 else { return }
         engine.setRating(value)
-        updateStatus()
+        refreshRatingUI()
     }
 
     @objc func rateFromMenu(_ sender: Any?) { rate(0) }
@@ -60,7 +60,7 @@ extension MainWindowController {
     @objc func middleClick(_ sender: Any?) {
         guard engine.count > 0 else { return }
         engine.toggleFiveStars()
-        updateStatus()
+        refreshRatingUI()
     }
 
     // MARK: - Rename
@@ -188,6 +188,35 @@ extension MainWindowController {
         updateStatus()
     }
 
+    func demoToolbarDump() {
+        for item in window?.toolbar?.items ?? [] {
+            let frame = item.view.map { NSStringFromRect($0.frame) } ?? "nil"
+            let hidden = item.view?.isHidden.description ?? "-"
+            FileHandle.standardError.write(
+                Data("TB \(item.itemIdentifier.rawValue) frame=\(frame) hidden=\(hidden)\n".utf8)
+            )
+        }
+    }
+
+    func demoSeedRatings() {
+        let values = [5, 3, 0, 4, 1, 2]
+        for (offset, stars) in values.enumerated() where offset < engine.count {
+            engine.show(index: offset, decode: false)
+            engine.setRating(stars, advance: false)
+        }
+        engine.show(index: 0)
+        overlay.rating = engine.rating(for: engine.currentImage ?? ImageFile(id: 0, url: URL(fileURLWithPath: "/")))
+        updateStatus()
+    }
+
+    func demoApplyFilter(_ stars: Int) {
+        engine.setRatingFilter(stars)
+        filterPopup?.selectItem(at: stars)
+        updateStatus()
+    }
+
+    func demoShowGrid() { setMode(.grid) }
+
     func demoStickyNav() {
         viewer.demoStickyZoom(normalizedX: 0.22, normalizedY: 0.78)
         updateStatus()
@@ -196,6 +225,30 @@ extension MainWindowController {
     func demoToggleZoom() {
         viewer.setStickyZoom(300)
         viewer.toggleStickyZoom()
+        updateStatus()
+    }
+
+    // MARK: - Rating filter
+
+    @objc func filterPopupChanged(_ sender: NSPopUpButton) {
+        engine.setRatingFilter(sender.indexOfSelectedItem)
+        updateStatus()
+    }
+
+    @objc func setFilterFromMenu(_ sender: NSMenuItem) {
+        engine.setRatingFilter(sender.tag)
+        filterPopup?.selectItem(at: engine.ratingFilter)
+        updateStatus()
+    }
+
+    func refreshRatingUI() {
+        if let image = engine.currentImage {
+            overlay.rating = engine.rating(for: image)
+        } else {
+            overlay.rating = 0
+        }
+        grid.needsDisplay = true
+        filmstrip.needsDisplay = true
         updateStatus()
     }
 

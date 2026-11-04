@@ -220,9 +220,16 @@ final class GridView: NSView {
             ring.stroke()
         }
 
+        let rating = engine.rating(for: image)
+        if rating > 0 {
+            Stars.draw(
+                rating: rating,
+                in: CGRect(x: content.minX + 8, y: content.minY + 6, width: 90, height: 16),
+                pointSize: 11
+            )
+        }
+
         // decision badge
-        let badge = frame.width - 12
-        _ = badge
         switch image.decision {
         case .undecided: break
         case .rejected:

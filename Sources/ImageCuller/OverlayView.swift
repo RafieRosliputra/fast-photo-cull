@@ -12,6 +12,7 @@ final class OverlayView: NSView {
     var showCompare = false { didSet { needsDisplay = true } }
     var compareImage: CGImage?
     var isZooming = false
+    var rating: Int = 0 { didSet { if oldValue != rating { needsDisplay = true } } }
 
     private var sourceImage: CGImage?
     private var histograms: (r: [Int], g: [Int], b: [Int])?
@@ -122,6 +123,17 @@ final class OverlayView: NSView {
         if showClipping {
             drawClippingBadge()
         }
+        if rating > 0 {
+            drawRatingBadge()
+        }
+    }
+
+    private func drawRatingBadge() {
+        let box = NSRect(x: bounds.minX + 16, y: bounds.maxY - 46, width: 112, height: 30)
+        guard box.intersects(bounds) else { return }
+        NSColor(calibratedWhite: 0, alpha: 0.5).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8).fill()
+        Stars.draw(rating: rating, in: box.insetBy(dx: 10, dy: 0), pointSize: 14)
     }
 
     private func fittedRect(for image: CGImage, in rect: NSRect? = nil) -> CGRect {

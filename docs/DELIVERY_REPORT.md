@@ -8,6 +8,17 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0d. v1.2.2 — stars everywhere, filter by rating
+
+- Status bar stars are drawn yellow; the loupe carries a ★ badge top-left; grid cells and
+  filmstrip thumbnails show their rating.
+- Toolbar filter popup (All / ★1+ … ★5+) and View ▸ Filter by Rating: the visible catalog
+  is rebuilt from the master list, so navigation, grid and filmstrip only ever see the
+  filtered set.
+- Ratings are exported with the decision JSON.
+- Toolbar autosave is off and the identifier is versioned — an older saved configuration
+  was silently hiding newly added items.
+
 ## 0c. v1.2.1 — sticky zoom keeps its position
 
 Space-zoom used to re-centre the viewport on every navigation. The viewer now records

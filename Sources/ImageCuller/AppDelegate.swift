@@ -66,6 +66,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoToggleZoom() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { controller.nextImage(nil) }
         }
+        if arguments.contains("--demo-toolbar") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { controller.demoToolbarDump() }
+        }
+        if arguments.contains("--demo-ratings") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoSeedRatings() }
+        }
+        if arguments.contains("--demo-ratings-grid") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoSeedRatings() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { controller.demoShowGrid() }
+        }
+        if arguments.contains("--demo-filter") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { controller.demoSeedRatings() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { controller.demoShowGrid() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { controller.demoApplyFilter(3) }
+        }
         if arguments.contains("--demo-sticky-nav") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { controller.demoStickyNav() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { controller.nextImage(nil) }

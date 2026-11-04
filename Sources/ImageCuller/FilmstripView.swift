@@ -183,6 +183,21 @@ final class FilmstripView: NSView {
             NSColor.controlAccentColor.setStroke()
             ring.stroke()
         }
+        let rating = engine.rating(for: image)
+        if rating > 0 {
+            NSColor(calibratedWhite: 0, alpha: 0.55).setFill()
+            NSBezierPath(
+                roundedRect: CGRect(x: frame.minX + 3, y: frame.maxY - 16, width: 60, height: 13),
+                xRadius: 3,
+                yRadius: 3
+            ).fill()
+            Stars.draw(
+                rating: rating,
+                in: CGRect(x: frame.minX + 6, y: frame.maxY - 16, width: 60, height: 13),
+                pointSize: 9
+            )
+        }
+
         if image.decision != .undecided {
             let color: NSColor = switch image.decision {
             case .rejected: .systemRed
