@@ -11,8 +11,13 @@ ROOT="$(pwd)"
 OUT="$ROOT/DELIVERABLES/ImageCuller.app"
 CONFIG="${CONFIG:-release}"
 
-echo "== swift build -c $CONFIG =="
-swift build -c "$CONFIG" 2>&1 | grep -vE "search path .* not found" || true
+UNIVERSAL="${UNIVERSAL:-0}"
+ARCH_FLAGS=""
+[ "$UNIVERSAL" = "1" ] && ARCH_FLAGS="--arch arm64 --arch x86_64"
+
+echo "== swift build -c $CONFIG ${ARCH_FLAGS} =="
+# shellcheck disable=SC2086
+swift build -c "$CONFIG" $ARCH_FLAGS 2>&1 | grep -vE "search path .* not found" || true
 
 BINARY="$ROOT/.build/$CONFIG/ImageCuller"
 if [ ! -x "$BINARY" ]; then
