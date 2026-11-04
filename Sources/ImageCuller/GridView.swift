@@ -15,6 +15,9 @@ final class GridView: NSView {
 
     var onOpenLoupe: ((Int) -> Void)?
     var onSelectionChanged: (() -> Void)?
+    /// Esc is handled here because the grid owns the keyboard in this mode; the
+    /// menu's Esc equivalent never reaches an NSView that does not implement it.
+    var onEscape: (() -> Void)?
 
     private(set) var selection: Set<Int> = []
     private var lastClickedIndex: Int?
@@ -319,7 +322,15 @@ final class GridView: NSView {
         setNeedsDisplay(bounds)
     }
 
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
+
     override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 {
+            onEscape?()
+            return
+        }
         guard let engine, engine.count > 0 else { return }
         var next = activeIndex
         switch event.keyCode {

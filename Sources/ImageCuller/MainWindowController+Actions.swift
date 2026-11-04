@@ -218,6 +218,25 @@ extension MainWindowController {
 
     func demoFullscreen() { toggleFullscreen(nil) }
 
+    /// Sends a real Escape key event through the grid's key path.
+    func demoSendEscapeToGrid() {
+        setMode(.grid)
+        guard let window,
+              let event = NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}",
+                isARepeat: false,
+                keyCode: 53
+              ) else { return }
+        grid.keyDown(with: event)
+    }
+
     func demoEdge(_ end: Bool) {
         FileHandle.standardError.write(Data("demoEdge end=\(end) count=\(engine.count)\n".utf8))
         guard engine.count > 0 else { return }

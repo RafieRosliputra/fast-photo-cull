@@ -8,6 +8,12 @@ Source: `Sources/` · App: `DELIVERABLES/ImageCuller.app` · Evidence: `DELIVERA
 
 ---
 
+## 0h. v1.3.2 — Esc in the grid quits again
+
+The grid owns the keyboard in grid mode, and `GridView` did not implement
+`cancelOperation`/keyCode 53, so Escape died there and the menu's Esc equivalent never
+matched. `GridView` now handles Escape and forwards it to the same unwind chain.
+
 ## 0g. v1.3.1 — folder-edge feedback, loop, chrome-free fullscreen
 
 - Scroll/wheel past the last frame toasts **End of folder** on the right; before the first

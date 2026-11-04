@@ -308,6 +308,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         grid.onSelectionChanged = { [weak self] in
             self?.updateStatus()
         }
+        grid.onEscape = { [weak self] in
+            self?.handleEscape()
+        }
 
         content.postsFrameChangedNotifications = true
     }
