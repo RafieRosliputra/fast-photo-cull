@@ -234,7 +234,7 @@ final class SettingsWindowController: NSWindowController {
 
     private func buildShortcuts() -> NSView {
         let view = NSView()
-        let rowsHeight = CGFloat(21 * 30 + 20)
+        let rowsHeight = CGFloat(22 * 30 + 20)
         let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 500, height: rowsHeight))
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -258,6 +258,7 @@ final class SettingsWindowController: NSWindowController {
             ("zoom_out", "Zoom out", "cmd+-"),
             ("toggle_zoom", "Toggle zoom", "space"),
             ("rename", "Rename file", "f2"),
+            ("toggle_sidebar", "Folders sidebar", "o"),
             ("rate1", "Rate 1 star", "1"),
             ("rate2", "Rate 2 stars", "2"),
             ("rate3", "Rate 3 stars", "3"),

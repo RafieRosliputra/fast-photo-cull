@@ -15,3 +15,6 @@ STATE/
 
 # macOS
 .DS_Store
+
+# boss-mode worker state
+.ds-worker/

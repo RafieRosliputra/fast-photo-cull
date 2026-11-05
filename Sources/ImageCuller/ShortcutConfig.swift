@@ -28,6 +28,7 @@ final class ShortcutConfig {
         "zoom_out": "cmd+-",
         "toggle_zoom": "space",
         "rename": "f2",
+        "toggle_sidebar": "o",
         "toggle_fullscreen": "f",
         "pin_folder": "cmd+d",
         "rate1": "1",

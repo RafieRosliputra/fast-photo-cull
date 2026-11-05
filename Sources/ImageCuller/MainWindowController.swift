@@ -75,6 +75,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     let sidebar = SidebarView()
     let fullscreenHUD = FullscreenHUD()
     private var hudWidthConstraint: NSLayoutConstraint?
+    private var pointerVisitedSidebar = false
     let statusLabel = NSTextField(labelWithString: "")
     let hintLabel = NSTextField(labelWithString: "X reject   P pending   S pick   ⌘Z undo")
     let loopCheckbox = NSButton(checkboxWithTitle: "Loop", target: nil, action: nil)
@@ -177,6 +178,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         container.addSubview(filmstrip)
         container.addSubview(statusBar)
         statusBar.addSubview(separator)
+        let sidebarButton = makeSidebarButton()
+        statusBar.addSubview(sidebarButton)
         statusBar.addSubview(statusLabel)
         statusBar.addSubview(loopCheckbox)
         statusBar.addSubview(hintLabel)
@@ -231,7 +234,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             separator.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor),
 
-            statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 12),
+            sidebarButton.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 10),
+            sidebarButton.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+
+            statusLabel.leadingAnchor.constraint(equalTo: sidebarButton.trailingAnchor, constant: 8),
             statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
             statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: loopCheckbox.leadingAnchor, constant: -12),
 
@@ -668,8 +674,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     private func handleMouseMoved(_ point: CGPoint) {
-        let inSidebar = sidebar.frame.contains(point)
-        setSidebarVisible(inSidebar || point.x < 26)
+        // The sidebar no longer opens on left-edge hover (it got in the way);
+        // it opens with O over the image or the status-bar button, and closes
+        // once the pointer has been inside it and leaves again.
+        if !sidebar.isHidden {
+            if sidebar.frame.contains(point) {
+                pointerVisitedSidebar = true
+            } else if pointerVisitedSidebar {
+                setSidebarVisible(false)
+            }
+        }
 
         guard mode == .loupe, engine.count > 0 else {
             setFilmstripVisible(false)
@@ -681,6 +695,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func setSidebarVisible(_ visible: Bool) {
         guard sidebar.isHidden == visible || sidebar.alphaValue != (visible ? 1 : 0) else { return }
+        pointerVisitedSidebar = false
         if visible {
             sidebar.isHidden = false
             NSAnimationContext.runAnimationGroup { context in

@@ -141,6 +141,8 @@ enum MenuBuilder {
             binding: ("", []), target: target)
         add(to: viewMenu, title: "Pin Current Folder", action: #selector(MainWindowController.pinCurrentFolder(_:)),
             binding: binding("pin_folder", "cmd+d"), target: target)
+        add(to: viewMenu, title: "Folders Sidebar", action: #selector(MainWindowController.toggleSidebar(_:)),
+            binding: binding("toggle_sidebar", "o"), target: target)
         viewMenu.addItem(.separator())
         add(to: viewMenu, title: "Zoom In", action: #selector(MainWindowController.zoomIn(_:)),
             binding: binding("zoom_in", "cmd+="), target: target)
@@ -209,6 +211,7 @@ enum MenuBuilder {
             #selector(MainWindowController.zoomOut(_:)): "zoom_out",
             #selector(MainWindowController.toggleZoom(_:)): "toggle_zoom",
             #selector(MainWindowController.toggleFullscreen(_:)): "toggle_fullscreen",
+            #selector(MainWindowController.toggleSidebar(_:)): "toggle_sidebar",
             #selector(MainWindowController.renameCurrent(_:)): "rename",
         ]
         let snapshot = menu.items
