@@ -22,15 +22,12 @@ final class FullscreenHUD: NSView {
         NSColor(calibratedWhite: 0, alpha: 0.55).setFill()
         NSBezierPath(roundedRect: pill, xRadius: 9, yRadius: 9).fill()
 
-        let nameAttributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: NSColor.white,
-        ]
-        let nameSize = (fileName as NSString).size(withAttributes: nameAttributes)
-        (fileName as NSString).draw(
-            at: CGPoint(x: 14, y: (bounds.height - nameSize.height) / 2),
-            withAttributes: nameAttributes
-        )
+        // Built once and kept alive: rebuilding the font + bridged attribute
+        // dictionary on every frame crashed inside CoreText under memory
+        // pressure ("attempt to insert nil object", v1.3.6).
+        let label = NSAttributedString(string: fileName, attributes: Self.nameAttributes)
+        let nameSize = label.size()
+        label.draw(at: CGPoint(x: 14, y: (bounds.height - nameSize.height) / 2))
 
         let starWidth = Stars.width(pointSize: 12)
         Stars.draw(
@@ -45,10 +42,15 @@ final class FullscreenHUD: NSView {
         )
     }
 
+    private static let nameFont: NSFont =
+        NSFont.monospacedSystemFont(ofSize: 12, weight: .medium)
+    private static let nameAttributes: [NSAttributedString.Key: Any] = [
+        .font: nameFont,
+        .foregroundColor: NSColor.white,
+    ]
+
     static func preferredWidth(fileName: String) -> CGFloat {
-        let nameSize = (fileName as NSString).size(
-            withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium)]
-        )
+        let nameSize = NSAttributedString(string: fileName, attributes: nameAttributes).size()
         return nameSize.width + Stars.width(pointSize: 12) + 46
     }
 }

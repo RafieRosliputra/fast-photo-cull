@@ -24,7 +24,9 @@ public final class Prefetcher: @unchecked Sendable {
     private var window = 8
     private var maxPixelSize = 2048
     private var activeTasks = 0
-    private let maxWorkers = max(2, ProcessInfo.processInfo.activeProcessorCount - 1)
+    // Capped at 4: one worker per core meant ~9 full-size JPEG decodes in
+    // flight (3+ GB of raster) on a 10-core Mac, which starved the main thread.
+    private let maxWorkers = min(4, max(2, ProcessInfo.processInfo.activeProcessorCount - 1))
 
     /// Called on the main queue after a prefetched frame lands in the cache.
     public var onDecode: DecodeHandler?
