@@ -317,6 +317,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         grid.onEscape = { [weak self] in
             self?.handleEscape()
         }
+        grid.onContextMenu = { [weak self] event in
+            self?.showGridContextMenu(for: event)
+        }
 
         content.postsFrameChangedNotifications = true
     }
@@ -1013,6 +1016,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return true
         case #selector(pinCurrentFolder(_:)):
             return hasImages
+        case #selector(batchRename(_:)):
+            return mode == .grid && grid.selection.count > 1
         case #selector(setFilterFromMenu(_:)):
             menuItem.state = menuItem.tag == filterTag ? .on : .off
             return true

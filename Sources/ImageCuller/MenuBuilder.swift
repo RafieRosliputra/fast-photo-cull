@@ -67,6 +67,8 @@ enum MenuBuilder {
             binding: binding("export", "cmd+e"), target: target)
         add(to: fileMenu, title: "Rename…", action: #selector(MainWindowController.renameCurrent(_:)),
             binding: binding("rename", "f2"), target: target)
+        add(to: fileMenu, title: "Batch Rename…", action: #selector(MainWindowController.batchRename(_:)),
+            binding: ("", []), target: target)
         add(to: fileMenu, title: "Reveal in Finder", action: #selector(MainWindowController.revealInFinder(_:)),
             binding: ("r", [.command]), target: target)
         fileMenu.addItem(.separator())

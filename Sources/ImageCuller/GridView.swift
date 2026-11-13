@@ -18,6 +18,7 @@ final class GridView: NSView {
     /// Esc is handled here because the grid owns the keyboard in this mode; the
     /// menu's Esc equivalent never reaches an NSView that does not implement it.
     var onEscape: (() -> Void)?
+    var onContextMenu: ((NSEvent) -> Void)?
 
     private(set) var selection: Set<Int> = []
     private var lastClickedIndex: Int?
@@ -320,6 +321,22 @@ final class GridView: NSView {
         activeIndex = index
         onSelectionChanged?()
         setNeedsDisplay(bounds)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let index = index(at: point) {
+            if !selection.contains(index) {
+                selection = [index]
+                lastClickedIndex = index
+                activeIndex = index
+                onSelectionChanged?()
+                setNeedsDisplay(bounds)
+            }
+            onContextMenu?(event)
+        } else if !selection.isEmpty {
+            onContextMenu?(event)
+        }
     }
 
     override func cancelOperation(_ sender: Any?) {

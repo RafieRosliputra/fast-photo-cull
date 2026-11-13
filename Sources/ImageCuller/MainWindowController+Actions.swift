@@ -73,6 +73,16 @@ extension MainWindowController {
     // MARK: - Rename
 
     @objc func renameCurrent(_ sender: Any?) {
+        if mode == .grid && grid.selection.count > 1 {
+            batchRename(sender)
+            return
+        }
+        // Grid clicks do not move the engine's current frame; rename the tile
+        // the user actually selected, not whatever was last shown in loupe.
+        if mode == .grid, grid.selection.count == 1, let selected = grid.selection.first,
+           selected != engine.currentIndex {
+            engine.show(index: selected)
+        }
         guard let image = engine.currentImage else { return }
         let alert = NSAlert()
         alert.messageText = "Rename File"
@@ -94,7 +104,57 @@ extension MainWindowController {
         }
     }
 
+    @objc func batchRename(_ sender: Any?) {
+        let indices = mode == .grid ? Array(grid.selection).sorted() : []
+        guard indices.count >= 2 else {
+            flashStatus("Select two or more images in the grid to batch rename")
+            return
+        }
+        let samples = indices.prefix(3).map { engine.images[$0].url }
+        BatchRenameDialog.run(window: window, samples: samples, count: indices.count) { [weak self] prefix, suffix in
+            guard let self else { return }
+            switch self.engine.renameBatch(indices: indices, prefix: prefix, suffix: suffix) {
+            case .success:
+                self.updateStatus()
+                self.grid.reload()
+            case let .failure(error):
+                self.presentAlert(title: "Rename Failed", message: error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - Context menu
+
+    @discardableResult
+    func showGridContextMenu(for event: NSEvent) -> NSMenu {
+        let menu = NSMenu()
+        if grid.selection.count > 1 {
+            let item = NSMenuItem(
+                title: "Rename \(grid.selection.count) Files…",
+                action: #selector(batchRename(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            menu.addItem(item)
+        } else {
+            let rename = NSMenuItem(
+                title: "Rename…",
+                action: #selector(renameCurrent(_:)),
+                keyEquivalent: ""
+            )
+            rename.target = self
+            menu.addItem(rename)
+            let reveal = NSMenuItem(
+                title: "Reveal in Finder",
+                action: #selector(revealInFinder(_:)),
+                keyEquivalent: ""
+            )
+            reveal.target = self
+            menu.addItem(reveal)
+        }
+        NSMenu.popUpContextMenu(menu, with: event, for: grid)
+        return menu
+    }
 
     func showContextMenu(for event: NSEvent) {
         guard let image = engine.currentImage else { return }
