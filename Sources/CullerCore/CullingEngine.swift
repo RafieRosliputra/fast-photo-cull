@@ -423,24 +423,45 @@ public final class CullingEngine {
             onStatus?("Nothing to undo")
             return .failure(.other(URL(fileURLWithPath: "/"), "undo stack empty"))
         }
-        let target = URL(fileURLWithPath: record.toPath)
-        cache.invalidate(paths: [record.toPath, record.fromPath])
-        do {
-            let restored = try renamer.undo(record)
-            _ = undo.pop()
-            if let image = images.first(where: { $0.id == record.imageID }) {
-                image.setURL(restored, decision: FileScanner.decision(for: restored.lastPathComponent))
-                show(index: image.id)
+        let isBatch = record.batchID != nil
+        let records = undo.popBatch()
+        var restoredCount = 0
+        var lastRestored: URL?
+        var lastImageID: Int?
+        // Show once after the loop: a per-record show() decoded every frame of
+        // a large batch.
+        defer { if let lastImageID { show(index: lastImageID) } }
+        for (index, record) in records.enumerated() {
+            let target = URL(fileURLWithPath: record.toPath)
+            cache.invalidate(paths: [record.toPath, record.fromPath])
+            do {
+                let restored = try renamer.undo(record)
+                lastRestored = restored
+                restoredCount += 1
+                if let image = images.first(where: { $0.id == record.imageID }) {
+                    image.setURL(restored, decision: FileScanner.decision(for: restored.lastPathComponent))
+                    ratings.move(from: record.toPath, to: restored.path)
+                    lastImageID = image.id
+                }
+                journal.recordDecision(action: "undo", image: currentImage ?? images[0], outcome: "restored", detail: restored.lastPathComponent)
+            } catch {
+                // Keep every record that did not restore on the stack (original
+                // order preserved) so a later undo can still reach them.
+                for pending in records[index...].reversed() {
+                    undo.push(pending)
+                }
+                let mapped = error as? RenameError ?? .other(target, error.localizedDescription)
+                onStatus?("Undo failed: \(mapped.localizedDescription)")
+                return .failure(mapped)
             }
-            journal.recordDecision(action: "undo", image: currentImage ?? images[0], outcome: "restored", detail: restored.lastPathComponent)
-            onCatalogChanged?()
-            onStatus?("Undo → \(restored.lastPathComponent)")
-            return .success(())
-        } catch {
-            let mapped = error as? RenameError ?? .other(target, error.localizedDescription)
-            onStatus?("Undo failed: \(mapped.localizedDescription)")
-            return .failure(mapped)
         }
+        onCatalogChanged?()
+        if isBatch {
+            onStatus?("Undo → \(restoredCount) files")
+        } else if let lastRestored {
+            onStatus?("Undo → \(lastRestored.lastPathComponent)")
+        }
+        return .success(())
     }
 
     // MARK: - Ratings
@@ -585,6 +606,95 @@ public final class CullingEngine {
         prefetcher.setWindow(center: currentIndex, entries: prefetchEntries(around: currentIndex))
         onCatalogChanged?()
         return (ok, failed)
+    }
+
+    /// Batch-renames the given images with `prefix`/`suffix`, all-or-nothing.
+    ///
+    /// Conflicts are resolved before anything touches disk, and a mid-run move
+    /// failure rolls back every file already renamed.
+    @discardableResult
+    public func renameBatch(indices: [Int], prefix: String, suffix: String) -> Result<Int, Error> {
+        let root = folder ?? URL(fileURLWithPath: "/")
+        if let message = BatchRename.validate(prefix: prefix, suffix: suffix) {
+            return .failure(RenameError.other(root, message))
+        }
+
+        var seen = Set<Int>()
+        var selected: [ImageFile] = []
+        for index in indices where images.indices.contains(index) && !seen.contains(index) {
+            seen.insert(index)
+            selected.append(images[index])
+        }
+
+        var plan: [BatchRenamePlanItem] = []
+        for image in selected {
+            let from = image.url
+            let name = BatchRename.targetName(for: from, prefix: prefix, suffix: suffix)
+            let to = from.deletingLastPathComponent().appendingPathComponent(name)
+            plan.append(BatchRenamePlanItem(image: image, from: from, to: to))
+        }
+
+        guard !plan.isEmpty else {
+            return .failure(RenameError.other(root, "No images selected."))
+        }
+
+        var targets: Set<String> = []
+        for item in plan {
+            let key = item.to.path.lowercased()
+            if targets.contains(key) {
+                return .failure(BatchRenameConflict.duplicate(item.to.lastPathComponent))
+            }
+            targets.insert(key)
+        }
+        for item in plan where FileManager.default.fileExists(atPath: item.to.path) {
+            return .failure(BatchRenameConflict.exists(item.to.lastPathComponent))
+        }
+
+        let batchID = UUID().uuidString
+        var moved: [BatchRenamePlanItem] = []
+        for item in plan {
+            cache.invalidate(paths: [item.from.path])
+            ImageStore.diskCache?.invalidate(path: item.from.path)
+            do {
+                try renamer.renameExact(from: item.from, to: item.to)
+            } catch {
+                var stuck: [String] = []
+                for movedItem in moved.reversed() {
+                    cache.invalidate(paths: [movedItem.to.path])
+                    ImageStore.diskCache?.invalidate(path: movedItem.to.path)
+                    do {
+                        try renamer.renameExact(from: movedItem.to, to: movedItem.from)
+                    } catch {
+                        stuck.append(movedItem.to.lastPathComponent)
+                    }
+                }
+                if !stuck.isEmpty {
+                    let message = "\(error.localizedDescription) Could not restore \(stuck.count) file(s): "
+                        + stuck.prefix(3).joined(separator: ", ")
+                    return .failure(RenameError.other(item.from, message))
+                }
+                return .failure(error)
+            }
+            moved.append(item)
+        }
+
+        for item in plan {
+            item.image.setURL(item.to, decision: FileScanner.decision(for: item.to.lastPathComponent))
+            ratings.move(from: item.from.path, to: item.to.path)
+            undo.push(RenameRecord(
+                imageID: item.image.id,
+                fromPath: item.from.path,
+                toPath: item.to.path,
+                decision: "rename",
+                timestamp: ISO8601DateFormatter().string(from: Date()),
+                batchID: batchID
+            ))
+            journal.recordDecision(action: "batch_rename", image: item.image, outcome: "renamed", detail: item.to.lastPathComponent)
+        }
+        onCatalogChanged?()
+        onCurrentChanged?()
+        onStatus?("Renamed \(plan.count) files")
+        return .success(plan.count)
     }
 
     // MARK: - HUD

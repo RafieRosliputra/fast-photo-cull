@@ -6,13 +6,25 @@ public struct RenameRecord: Codable, Sendable {
     public let toPath: String
     public let decision: String
     public let timestamp: String
+    public let batchID: String?
 
-    public init(imageID: Int, fromPath: String, toPath: String, decision: String, timestamp: String) {
+    public init(imageID: Int, fromPath: String, toPath: String, decision: String, timestamp: String, batchID: String? = nil) {
         self.imageID = imageID
         self.fromPath = fromPath
         self.toPath = toPath
         self.decision = decision
         self.timestamp = timestamp
+        self.batchID = batchID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        imageID = try container.decode(Int.self, forKey: .imageID)
+        fromPath = try container.decode(String.self, forKey: .fromPath)
+        toPath = try container.decode(String.self, forKey: .toPath)
+        decision = try container.decode(String.self, forKey: .decision)
+        timestamp = try container.decode(String.self, forKey: .timestamp)
+        batchID = try container.decodeIfPresent(String.self, forKey: .batchID)
     }
 }
 
@@ -70,6 +82,25 @@ public final class RenameService {
         var target = trimmed
         if !target.lowercased().hasSuffix("." + ext) { target += "." + ext }
         return try move(from: image.url, toName: target)
+    }
+
+    /// Moves `source` to `destination` exactly, never auto-numbering and never
+    /// overwriting an existing file.
+    public func renameExact(from source: URL, to destination: URL) throws {
+        guard fileManager.fileExists(atPath: source.path) else {
+            throw RenameError.sourceMissing(source)
+        }
+        if fileManager.fileExists(atPath: destination.path) {
+            throw RenameError.other(destination, "already exists")
+        }
+        do {
+            try fileManager.moveItem(at: source, to: destination)
+            guard fileManager.fileExists(atPath: destination.path) else {
+                throw RenameError.verificationFailed(destination)
+            }
+        } catch {
+            throw map(error, at: source, attempt: 1)
+        }
     }
 
     /// Restores the original name recorded in `record`, collision-safe.
@@ -246,6 +277,22 @@ public final class UndoStack {
 
     public func pop() -> RenameRecord? {
         records.popLast()
+    }
+
+    /// Pops a batch: if the top record carries a `batchID`, pops and returns
+    /// every trailing record sharing that id (most recent first); otherwise
+    /// pops and returns just the last record, or `[]` when empty.
+    public func popBatch() -> [RenameRecord] {
+        guard let last = records.last else { return [] }
+        guard let batchID = last.batchID else {
+            records.removeLast()
+            return [last]
+        }
+        var batch: [RenameRecord] = []
+        while let record = records.last, record.batchID == batchID {
+            batch.append(records.removeLast())
+        }
+        return batch
     }
 
     public func removeAll() {
