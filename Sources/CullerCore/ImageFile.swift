@@ -85,7 +85,8 @@ public enum RatingFilterMode: String, Sendable, CaseIterable {
 public enum RenameProtocol {
     public static let rejectPrefix = "xx_"
     public static let pendingPrefix = "pending_"
-    public static let knownPrefixes = [rejectPrefix, pendingPrefix]
+    public static let pickPrefix = "ok_"
+    public static let knownPrefixes = [rejectPrefix, pendingPrefix, pickPrefix]
 
     /// Strips a known prefix, if any.
     public static func strip(_ name: String) -> String {
@@ -163,6 +164,7 @@ public enum FileScanner {
     public static func decision(for name: String) -> Decision {
         if name.hasPrefix(RenameProtocol.rejectPrefix) { return .rejected }
         if name.hasPrefix(RenameProtocol.pendingPrefix) { return .pending }
+        if name.hasPrefix(RenameProtocol.pickPrefix) { return .picked }
         return .undecided
     }
 }

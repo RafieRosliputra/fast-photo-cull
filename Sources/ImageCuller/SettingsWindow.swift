@@ -113,6 +113,8 @@ final class SettingsWindowController: NSWindowController {
     private let jumpField = NSTextField(string: "10")
     private let prefetchField = NSTextField(string: "8")
     private let panPopup = NSPopUpButton()
+    private let editorButton = NSButton(title: "", target: nil, action: nil)
+    private let editorReset = NSButton(title: "Photoshop", target: nil, action: nil)
     private let cacheLabel = NSTextField(labelWithString: "")
     private let pruneField = NSTextField(string: "7")
 
@@ -207,6 +209,7 @@ final class SettingsWindowController: NSWindowController {
             [label("Shift+scroll jump (files):"), jumpField],
             [label("Prefetch window:"), prefetchField],
             [label("Pan direction:"), panPopup],
+            [label("Edit with (E):"), editorRow()],
         ])
         grid.rowSpacing = 12
         grid.columnSpacing = 14
@@ -232,9 +235,47 @@ final class SettingsWindowController: NSWindowController {
         return view
     }
 
+    private func editorRow() -> NSView {
+        editorButton.bezelStyle = .rounded
+        editorButton.target = self
+        editorButton.action = #selector(chooseEditor(_:))
+        editorReset.bezelStyle = .rounded
+        editorReset.target = self
+        editorReset.action = #selector(resetEditor(_:))
+        editorReset.toolTip = "Back to Adobe Photoshop"
+        refreshEditorButton()
+        let row = NSStackView(views: [editorButton, editorReset])
+        row.orientation = .horizontal
+        row.spacing = 8
+        return row
+    }
+
+    private func refreshEditorButton() {
+        let app = ExternalEditor.appURL
+        editorButton.title = ExternalEditor.name(of: app) + "…"
+        editorButton.image = app.map { ExternalEditor.icon(for: $0) }
+        editorButton.imagePosition = .imageLeading
+        editorReset.isHidden = UserDefaults.standard.string(forKey: ExternalEditor.defaultsKey) == nil
+    }
+
+    /// Takes effect at once (menu title included); no Save needed.
+    @objc private func chooseEditor(_ sender: Any?) {
+        ExternalEditor.chooseApp(attachedTo: window) { [weak self] app in
+            ExternalEditor.set(app)
+            self?.refreshEditorButton()
+            self?.onChange()
+        }
+    }
+
+    @objc private func resetEditor(_ sender: Any?) {
+        ExternalEditor.set(nil)
+        refreshEditorButton()
+        onChange()
+    }
+
     private func buildShortcuts() -> NSView {
         let view = NSView()
-        let rowsHeight = CGFloat(22 * 30 + 20)
+        let rowsHeight = CGFloat(25 * 30 + 20)
         let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 500, height: rowsHeight))
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -258,7 +299,10 @@ final class SettingsWindowController: NSWindowController {
             ("zoom_out", "Zoom out", "cmd+-"),
             ("toggle_zoom", "Toggle zoom", "space"),
             ("rename", "Rename file", "f2"),
+            ("edit_with", "Edit with editor", "e"),
+            ("open_with", "Open With menu", "shift+e"),
             ("toggle_sidebar", "Folders sidebar", "o"),
+            ("rate0", "Clear rating", "0"),
             ("rate1", "Rate 1 star", "1"),
             ("rate2", "Rate 2 stars", "2"),
             ("rate3", "Rate 3 stars", "3"),

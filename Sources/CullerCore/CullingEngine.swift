@@ -18,7 +18,7 @@ public enum DecisionAction: String, Sendable, CaseIterable {
         switch self {
         case .reject: RenameProtocol.rejectPrefix
         case .pending: RenameProtocol.pendingPrefix
-        case .pick: nil
+        case .pick: RenameProtocol.pickPrefix
         }
     }
 }
@@ -382,6 +382,10 @@ public final class CullingEngine {
         // 2. atomic move + verify
         do {
             let newURL = try renamer.apply(prefix: prefix, to: image)
+            if newURL == original {
+                advanceAfterDecision()
+                return .success(currentIndex)
+            }
             image.setURL(newURL, decision: action.decision)
             ratings.move(from: original.path, to: newURL.path)
             undo.push(RenameRecord(
@@ -492,6 +496,20 @@ public final class CullingEngine {
         return clamped
     }
 
+    /// Grid multi-select: same rating on every index, no advance.
+    @discardableResult
+    public func setRating(_ value: Int, indices: [Int]) -> Int {
+        let clamped = max(0, min(5, value))
+        let targets = indices.filter { images.indices.contains($0) }.map { images[$0] }
+        for image in targets {
+            ratings.set(clamped, for: image.url.path)
+            journal.recordDecision(action: "rate\(clamped)", image: image, outcome: "rated", detail: "batch")
+        }
+        onRatingChanged?()
+        reapplyFilter(keeping: currentImage)
+        return targets.count
+    }
+
     /// Middle-click behaviour: five stars, or back to zero if it is already five.
     @discardableResult
     public func toggleFiveStars(advance: Bool = true) -> Int {
@@ -588,7 +606,9 @@ public final class CullingEngine {
             cache.invalidate(paths: [original.path])
             do {
                 let newURL = try renamer.apply(prefix: prefix, to: image)
+                if newURL == original { ok += 1; continue } // already has this prefix
                 image.setURL(newURL, decision: action.decision)
+                ratings.move(from: original.path, to: newURL.path)
                 undo.push(RenameRecord(
                     imageID: image.id,
                     fromPath: original.path,
@@ -695,6 +715,72 @@ public final class CullingEngine {
         onCurrentChanged?()
         onStatus?("Renamed \(plan.count) files")
         return .success(plan.count)
+    }
+
+    // MARK: - Copy / Move to folder
+
+    /// Free destination name: `name.jpg`, then `name 2.jpg`, `name 3.jpg`, ...
+    private func freeDestination(for url: URL, in folder: URL) -> URL {
+        let fm = FileManager.default
+        var candidate = folder.appendingPathComponent(url.lastPathComponent)
+        var n = 2
+        let stem = url.deletingPathExtension().lastPathComponent
+        while fm.fileExists(atPath: candidate.path) {
+            candidate = folder.appendingPathComponent("\(stem) \(n)." + url.pathExtension)
+            n += 1
+        }
+        return candidate
+    }
+
+    /// Copies the images at `indices` into `folder`. Catalog is untouched.
+    public func copyImages(indices: [Int], to folder: URL) -> Result<Int, Error> {
+        var done = 0
+        for index in indices where images.indices.contains(index) {
+            let image = images[index]
+            do {
+                try FileManager.default.copyItem(at: image.url, to: freeDestination(for: image.url, in: folder))
+                journal.recordDecision(action: "copy", image: image, outcome: "copied", detail: folder.path)
+                done += 1
+            } catch {
+                onStatus?("Copied \(done) files")
+                return .failure(error)
+            }
+        }
+        onStatus?("Copied \(done) files")
+        return .success(done)
+    }
+
+    /// Moves the images at `indices` into `folder` and drops them from the catalog.
+    /// Not undoable (file leaves the culled folder).
+    public func moveImages(indices: [Int], to folder: URL) -> Result<Int, Error> {
+        var movedIDs: Set<Int> = []
+        var failure: Error?
+        for index in indices where images.indices.contains(index) {
+            let image = images[index]
+            let source = image.url
+            let target = freeDestination(for: source, in: folder)
+            cache.invalidate(paths: [source.path])
+            ImageStore.diskCache?.invalidate(path: source.path)
+            do {
+                try FileManager.default.moveItem(at: source, to: target)
+                ratings.remove(path: source.path)
+                journal.recordDecision(action: "move", image: image, outcome: "moved", detail: folder.path)
+                movedIDs.insert(image.id)
+            } catch {
+                failure = error
+                break
+            }
+        }
+        if !movedIDs.isEmpty {
+            images.removeAll { movedIDs.contains($0.id) }
+            allImages.removeAll { movedIDs.contains($0.id) }
+            currentIndex = min(currentIndex, max(0, images.count - 1))
+            onCatalogChanged?()
+            onCurrentChanged?()
+            onStatus?("Moved \(movedIDs.count) files")
+        }
+        if let failure { return .failure(failure) }
+        return .success(movedIDs.count)
     }
 
     // MARK: - HUD

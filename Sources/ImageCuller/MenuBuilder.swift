@@ -69,6 +69,11 @@ enum MenuBuilder {
             binding: binding("rename", "f2"), target: target)
         add(to: fileMenu, title: "Batch Rename…", action: #selector(MainWindowController.batchRename(_:)),
             binding: ("", []), target: target)
+        add(to: fileMenu, title: "Edit with \(ExternalEditor.appName)",
+            action: #selector(MainWindowController.editWithDefaultEditor(_:)),
+            binding: binding("edit_with", "e"), target: target)
+        add(to: fileMenu, title: "Open With…", action: #selector(MainWindowController.showOpenWithMenu(_:)),
+            binding: binding("open_with", "shift+e"), target: target)
         add(to: fileMenu, title: "Reveal in Finder", action: #selector(MainWindowController.revealInFinder(_:)),
             binding: ("r", [.command]), target: target)
         fileMenu.addItem(.separator())
@@ -109,7 +114,7 @@ enum MenuBuilder {
                 binding: binding(name, fallback), target: target)
         }
         add(to: ratingMenu, title: "Clear Rating", action: #selector(MainWindowController.rateFromMenu(_:)),
-            binding: ("", []), target: target)
+            binding: binding("rate0", "0"), target: target)
         ratingItem.submenu = ratingMenu
         cullMenu.addItem(ratingItem)
         cullMenu.addItem(.separator())

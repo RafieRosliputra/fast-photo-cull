@@ -56,6 +56,14 @@ extension MainWindowController {
 
     func rate(_ value: Int) {
         guard engine.count > 0 else { return }
+        // Grid: rate what is selected (1 or many), not the hidden loupe frame.
+        if mode == .grid, !grid.selection.isEmpty {
+            let n = engine.setRating(value, indices: grid.selection.sorted())
+            grid.reload()
+            refreshRatingUI()
+            flashStatus(value == 0 ? "Rating cleared: \(n) files" : "\(value)★ → \(n) file\(n == 1 ? "" : "s")")
+            return
+        }
         engine.setRating(value)
         refreshRatingUI()
     }
@@ -123,11 +131,137 @@ extension MainWindowController {
         }
     }
 
+    // MARK: - Copy / Move to folder
+
+    private func chooseDestination(verb: String, count: Int) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = verb
+        panel.message = "\(verb) \(count) file\(count == 1 ? "" : "s") to:"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        if url.standardizedFileURL == engine.folder?.standardizedFileURL {
+            flashStatus("Pilih folder lain")
+            return nil
+        }
+        return url
+    }
+
+    @objc func copyToFolder(_ sender: Any?) {
+        let indices = Array(grid.selection).sorted()
+        guard !indices.isEmpty, let dest = chooseDestination(verb: "Copy", count: indices.count) else { return }
+        if case let .failure(error) = engine.copyImages(indices: indices, to: dest) {
+            presentAlert(title: "Copy failed", message: error.localizedDescription)
+        } else {
+            flashStatus("Copied \(indices.count) to \(dest.lastPathComponent)")
+        }
+    }
+
+    @objc func moveToFolder(_ sender: Any?) {
+        let indices = Array(grid.selection).sorted()
+        guard !indices.isEmpty, let dest = chooseDestination(verb: "Move", count: indices.count) else { return }
+        let result = engine.moveImages(indices: indices, to: dest)
+        grid.clearSelection()
+        grid.reload()
+        updateStatus()
+        if case let .failure(error) = result {
+            presentAlert(title: "Move failed", message: error.localizedDescription)
+        }
+    }
+
+    // MARK: - External editor (E / Shift+E)
+
+    /// Grid: selected tiles (or the active one). Loupe: the current frame.
+    func editTargetURLs() -> [URL] {
+        if mode == .grid {
+            let indices = grid.selection.isEmpty ? [grid.activeIndex] : Array(grid.selection).sorted()
+            return indices.filter { engine.images.indices.contains($0) }.map { engine.images[$0].url }
+        }
+        return engine.currentImage.map { [$0.url] } ?? []
+    }
+
+    @objc func editWithDefaultEditor(_ sender: Any?) {
+        let files = editTargetURLs()
+        guard !files.isEmpty else { return }
+        if let app = ExternalEditor.appURL {
+            ExternalEditor.open(files, with: app)
+            flashStatus("Edit with \(ExternalEditor.name(of: app)): \(files.count) file\(files.count == 1 ? "" : "s")")
+        } else {
+            // No Photoshop and nothing chosen yet: ask once, remember it.
+            ExternalEditor.chooseApp(attachedTo: window) { [weak self] app in
+                ExternalEditor.set(app)
+                ExternalEditor.open(files, with: app)
+                self?.flashStatus("Default editor: \(ExternalEditor.name(of: app))")
+            }
+        }
+    }
+
+    @objc func showOpenWithMenu(_ sender: Any?) {
+        let files = editTargetURLs()
+        guard let first = files.first, let content = window?.contentView else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let header = NSMenuItem(
+            title: files.count > 1 ? "Open \(files.count) Files With" : "Open With",
+            action: nil,
+            keyEquivalent: ""
+        )
+        header.isEnabled = false
+        menu.addItem(header)
+        let editor = ExternalEditor.appURL?.standardizedFileURL
+        for app in ExternalEditor.candidates(for: first) {
+            let isDefault = app.standardizedFileURL == editor
+            let item = NSMenuItem(
+                title: ExternalEditor.name(of: app) + (isDefault ? "  (E)" : ""),
+                action: #selector(openFilesWithApp(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.image = ExternalEditor.icon(for: app)
+            item.representedObject = OpenWithRequest(app: app, files: files)
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let other = NSMenuItem(title: "Other…", action: #selector(openFilesWithOther(_:)), keyEquivalent: "")
+        other.target = self
+        other.representedObject = OpenWithRequest(app: nil, files: files)
+        menu.addItem(other)
+
+        var point = content.convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+        if !content.bounds.contains(point) { point = CGPoint(x: content.bounds.midX, y: content.bounds.midY) }
+        menu.popUp(positioning: nil, at: point, in: content)
+    }
+
+    @objc func openFilesWithApp(_ sender: NSMenuItem) {
+        guard let request = sender.representedObject as? OpenWithRequest, let app = request.app else { return }
+        ExternalEditor.open(request.files, with: app)
+    }
+
+    @objc func openFilesWithOther(_ sender: NSMenuItem) {
+        guard let request = sender.representedObject as? OpenWithRequest else { return }
+        ExternalEditor.chooseApp(attachedTo: window) { app in
+            ExternalEditor.open(request.files, with: app)
+        }
+    }
+
     // MARK: - Context menu
 
     @discardableResult
     func showGridContextMenu(for event: NSEvent) -> NSMenu {
         let menu = NSMenu()
+        let edit = NSMenuItem(
+            title: "Edit with \(ExternalEditor.appName)   E",
+            action: #selector(editWithDefaultEditor(_:)),
+            keyEquivalent: ""
+        )
+        edit.target = self
+        menu.addItem(edit)
+        let openWithAny = NSMenuItem(title: "Open With…   ⇧E", action: #selector(showOpenWithMenu(_:)), keyEquivalent: "")
+        openWithAny.target = self
+        menu.addItem(openWithAny)
+        menu.addItem(.separator())
         if grid.selection.count > 1 {
             let item = NSMenuItem(
                 title: "Rename \(grid.selection.count) Files…",
@@ -152,6 +286,15 @@ extension MainWindowController {
             reveal.target = self
             menu.addItem(reveal)
         }
+        menu.addItem(.separator())
+        let n = grid.selection.count
+        let suffix = n > 1 ? " \(n) Files" : ""
+        let copyItem = NSMenuItem(title: "Copy\(suffix) to…", action: #selector(copyToFolder(_:)), keyEquivalent: "")
+        copyItem.target = self
+        menu.addItem(copyItem)
+        let moveItem = NSMenuItem(title: "Move\(suffix) to…", action: #selector(moveToFolder(_:)), keyEquivalent: "")
+        moveItem.target = self
+        menu.addItem(moveItem)
         NSMenu.popUpContextMenu(menu, with: event, for: grid)
         return menu
     }
@@ -161,6 +304,11 @@ extension MainWindowController {
         let menu = NSMenu()
         menu.autoenablesItems = false
 
+        menu.addItem(
+            withTitle: "Edit with \(ExternalEditor.appName)   E",
+            action: #selector(editWithDefaultEditor(_:)),
+            keyEquivalent: ""
+        ).target = self
         let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
         let openWithMenu = NSMenu()
         for app in NSWorkspace.shared.urlsForApplications(toOpen: image.url).prefix(6) {
@@ -398,5 +546,15 @@ extension MainWindowController {
         let diskMB = ImageStore.diskCache.map { Double($0.totalBytes) / 1_048_576 } ?? 0
         flashStatus(String(format: "Cache cleared · %d files removed · %.0f MB now", result.disk, diskMB))
         updateStatus()
+    }
+}
+
+/// Payload for Open With menu items.
+final class OpenWithRequest: NSObject {
+    let app: URL?
+    let files: [URL]
+    init(app: URL?, files: [URL]) {
+        self.app = app
+        self.files = files
     }
 }

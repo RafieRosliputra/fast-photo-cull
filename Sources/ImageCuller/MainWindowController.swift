@@ -969,6 +969,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let hasImages = engine.count > 0
+        // Main-menu item only (context items carry their own "   E" hint and no key).
+        if menuItem.action == #selector(editWithDefaultEditor(_:)), !menuItem.keyEquivalent.isEmpty {
+            menuItem.title = "Edit with \(ExternalEditor.appName)"
+        }
         // Single-letter shortcuts must never fire while a text field owns the
         // keyboard (Settings, save panels); otherwise typing "10" would also
         // reject frames in the background.
@@ -979,9 +983,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             #selector(toggleGrid(_:)), #selector(toggleHistogram(_:)),
             #selector(toggleClipping(_:)), #selector(toggleCompare(_:)),
             #selector(rateOne(_:)), #selector(rateTwo(_:)), #selector(rateThree(_:)),
-            #selector(rateFour(_:)), #selector(rateFive(_:)),
+            #selector(rateFour(_:)), #selector(rateFive(_:)), #selector(rateFromMenu(_:)),
             #selector(renameCurrent(_:)), #selector(zoomIn(_:)), #selector(zoomOut(_:)),
             #selector(toggleZoom(_:)),
+            #selector(editWithDefaultEditor(_:)), #selector(showOpenWithMenu(_:)),
         ]
         if editingText, let action = menuItem.action, typingSensitive.contains(action) {
             return false
@@ -993,6 +998,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
              #selector(nextImage(_:)), #selector(previousImage(_:)),
              #selector(exportDecisions(_:)), #selector(revealInFinder(_:)), #selector(closeFolder(_:)),
              #selector(renameCurrent(_:)), #selector(emptyCache(_:)),
+             #selector(editWithDefaultEditor(_:)), #selector(showOpenWithMenu(_:)),
              #selector(rateOne(_:)), #selector(rateTwo(_:)), #selector(rateThree(_:)),
              #selector(rateFour(_:)), #selector(rateFive(_:)), #selector(rateFromMenu(_:)),
              #selector(zoomIn(_:)), #selector(zoomOut(_:)), #selector(toggleZoom(_:)):

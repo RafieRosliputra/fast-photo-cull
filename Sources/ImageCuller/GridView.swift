@@ -93,6 +93,8 @@ final class GridView: NSView {
 
     // MARK: - Data
 
+    func clearSelection() { selection.removeAll() }
+
     func reload() {
         guard let engine else {
             selection.removeAll()
@@ -224,14 +226,6 @@ final class GridView: NSView {
             ring.stroke()
         }
 
-        let rating = engine.rating(for: image)
-        if rating > 0 {
-            Stars.draw(
-                rating: rating,
-                in: CGRect(x: content.minX + 8, y: content.minY + 6, width: 90, height: 16),
-                pointSize: 11
-            )
-        }
 
         // decision badge
         switch image.decision {
@@ -251,11 +245,31 @@ final class GridView: NSView {
         let name = image.name as NSString
         let size = name.size(withAttributes: attributes)
         let point = CGPoint(x: frame.minX + 2, y: frame.maxY - labelHeight)
+
+        // Rating sits right after the file name: "Guru - 00086.JPG  5★".
+        // Concrete colour (not a dynamic catalog colour) — see GOTCHA in project notes.
+        let rating = engine.rating(for: image)
+        var ratingText: NSAttributedString?
+        if rating > 0 {
+            ratingText = NSAttributedString(string: "\(rating)★", attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .heavy),
+                .foregroundColor: NSColor(srgbRed: 1.0, green: 0.84, blue: 0.0, alpha: 1),
+            ])
+        }
+        let ratingWidth = ratingText.map { $0.size().width + 8 } ?? 0
+        let nameWidth = min(size.width, frame.width - 4 - ratingWidth)
         name.draw(
-            with: CGRect(x: point.x, y: point.y, width: frame.width - 4, height: size.height),
+            with: CGRect(x: point.x, y: point.y, width: max(0, nameWidth), height: size.height),
             options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin],
             attributes: attributes
         )
+        if let ratingText {
+            let ratingSize = ratingText.size()
+            ratingText.draw(at: CGPoint(
+                x: point.x + nameWidth + 8,
+                y: point.y + (size.height - ratingSize.height) / 2
+            ))
+        }
     }
 
     private func drawBadge(_ text: String, color: NSColor, in rect: CGRect) {
